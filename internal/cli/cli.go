@@ -58,6 +58,7 @@ Usage:
   kt setup monitoring   Install Loki, Prometheus, and Grafana as the monitoring Box
   kt setup PLUGIN       Install a plugin from a trusted release descriptor
   kt secret set|delete  Manage Box Secrets (list with kt get secrets --box BOX)
+  kt migrate k8s -f FILE  Convert Kubernetes manifests into Box manifests (offline)
   kt volume create NAME --node NODE
                         Create a named volume on a chosen worker (apply creates missing ones)
 
@@ -116,6 +117,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runSetup(args[1:], stdout, stderr)
 	case "secret":
 		return runSecret(args[1:], stdout, stderr)
+	case "migrate":
+		return runMigrate(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "Unknown command: %q\nRun kt help for usage.\n", args[0])
 		return 2

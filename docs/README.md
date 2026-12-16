@@ -19,6 +19,7 @@ Mulai dari [Quick start](../README.md#quick-start): instal master, instal worker
 10. [Upgrade bertahap](upgrade.md) — aturan versi master/worker, urutan upgrade, dan rollback.
 11. [SDK Go](sdk.md) — client Go publik: apply, wait, Box/workload, node, operasi.
 12. [Secret dan plugin Vault](../DESIGN.md#secret-vault-dan-inisialisasi-ala-incus) — rancangan Secret store dan External Secret Operator Vault.
+13. [Migrasi dari Kubernetes](migrate-from-kubernetes.md) — `kt migrate k8s`: konversi manifest Kubernetes ke Box, Secret, dan volume.
 
 ## Topologi target MVP
 

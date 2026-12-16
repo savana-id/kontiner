@@ -1,0 +1,143 @@
+apiVersion: v1
+kind: Secret
+metadata: {name: db-credentials, namespace: shop}
+type: Opaque
+data:
+  password: c3VwZXJzZWNyZXQ=
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: shop-tls, namespace: shop}
+type: kubernetes.io/tls
+data: {tls.crt: Y2VydA==, tls.key: a2V5}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: web-config, namespace: shop}
+data:
+  DB_HOST: postgres.shop.svc.cluster.local
+  DB_URL: postgres://shop@postgres:5432/shop
+  app.json: '{"api": "http://web.shop.svc:80/api"}'
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: postgres, namespace: shop}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      securityContext: {runAsUser: 70, runAsGroup: 70}
+      containers:
+      - name: postgres
+        image: postgres:17-alpine
+        ports: [{name: pg, containerPort: 5432}]
+        env:
+        - {name: POSTGRES_USER, value: shop}
+        - name: POSTGRES_PASSWORD
+          valueFrom: {secretKeyRef: {name: db-credentials, key: password}}
+        - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+        resources: {limits: {cpu: "1", memory: 1.5Gi}}
+        volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data, subPath: pg}]
+        livenessProbe: {exec: {command: [pg_isready]}}
+  volumeClaimTemplates:
+  - metadata: {name: data}
+    spec: {resources: {requests: {storage: 10Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: shop}
+spec:
+  clusterIP: None
+  selector: {app: postgres}
+  ports: [{port: 5432, targetPort: pg}]
+---
+apiVersion: v1
+kind: List
+items:
+- apiVersion: apps/v1
+  kind: Deployment
+  metadata: {name: shop-web, namespace: shop}
+  spec:
+    replicas: 3
+    strategy: {rollingUpdate: {maxSurge: 25%, maxUnavailable: 0}}
+    selector: {matchLabels: {app: web}}
+    template:
+      metadata: {labels: {app: web}}
+      spec:
+        imagePullSecrets: [{name: ghcr}]
+        containers:
+        - name: web
+          image: ghcr.io/acme/shop:1.4.2
+          args: ["--listen=:$(PORT)"]
+          ports: [{name: http, containerPort: 8080}]
+          env:
+          - {name: PORT, value: "8080"}
+          - name: DB_PASSWORD
+            valueFrom: {secretKeyRef: {name: db-credentials, key: password}}
+          envFrom: [{configMapRef: {name: web-config}}]
+          resources: {requests: {cpu: 250m, memory: 256Mi}}
+          readinessProbe: {httpGet: {path: /ready, port: http}}
+          volumeMounts:
+          - {name: cfg, mountPath: /etc/shop/app.json, subPath: app.json}
+          - {name: tmp, mountPath: /tmp}
+        - name: metrics
+          image: prom/statsd-exporter
+          ports: [{containerPort: 9102}]
+        volumes:
+        - {name: cfg, configMap: {name: web-config}}
+        - {name: tmp, emptyDir: {}}
+- apiVersion: v1
+  kind: Service
+  metadata: {name: web, namespace: shop}
+  spec:
+    type: LoadBalancer
+    selector: {app: web}
+    ports:
+    - {name: http, port: 80, targetPort: http}
+    - {name: metrics, port: 9102, targetPort: 9102}
+- apiVersion: networking.k8s.io/v1
+  kind: Ingress
+  metadata:
+    name: shop
+    namespace: shop
+    annotations: {nginx.ingress.kubernetes.io/proxy-body-size: 10m}
+  spec:
+    tls: [{hosts: [shop.example.com], secretName: shop-tls}]
+    rules:
+    - host: shop.example.com
+      http:
+        paths:
+        - {path: /, pathType: Prefix, backend: {service: {name: web, port: {name: http}}}}
+- apiVersion: autoscaling/v2
+  kind: HorizontalPodAutoscaler
+  metadata: {name: web, namespace: shop}
+  spec:
+    scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: shop-web}
+    minReplicas: 2
+    maxReplicas: 6
+    metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}}]
+- apiVersion: batch/v1
+  kind: CronJob
+  metadata: {name: nightly-report, namespace: shop}
+  spec:
+    schedule: "CRON_TZ=Asia/Jakarta @daily"
+    concurrencyPolicy: Forbid
+    successfulJobsHistoryLimit: 3
+    jobTemplate:
+      spec:
+        activeDeadlineSeconds: 1800
+        template:
+          spec:
+            restartPolicy: OnFailure
+            containers:
+            - name: report
+              image: ghcr.io/acme/shop:1.4.2
+              command: [node, src/report.js]
+              env: [{name: DB_HOST, value: "postgres.shop:5432"}]
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: {name: deny-all, namespace: shop}
+  spec: {}
