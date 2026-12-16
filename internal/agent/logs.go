@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/savana-id/kontiner/internal/execstream"
 	"github.com/savana-id/kontiner/internal/logbuf"
 	"github.com/savana-id/kontiner/internal/logrelay"
 )
@@ -35,6 +36,9 @@ type LogServer struct {
 	// Exec runs kt exec requests, which come through the same relay. Nil:
 	// exec requests are answered with an error.
 	Exec func(context.Context, logrelay.ExecRequest) logrelay.ExecResult
+	// Session runs interactive kt exec sessions (-i/-t); it needs an API
+	// that is also a SessionAPI. Nil: sessions end with an error.
+	Session func(context.Context, execstream.Session, SessionIO) execstream.Result
 }
 
 // Run serves requests until ctx ends. A master without the log routes
@@ -66,6 +70,10 @@ func (l *LogServer) Run(ctx context.Context) {
 		}
 		delay, reported = time.Second, ""
 		for _, req := range reqs {
+			if req.Session != nil {
+				go l.runSession(ctx, req)
+				continue
+			}
 			if req.Exec != nil {
 				// A command may run for minutes: answer it on its own so
 				// log requests are not held up behind it.

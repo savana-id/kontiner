@@ -26,6 +26,16 @@ type Request struct {
 	// Exec, when set, asks the worker to run a command in one instance
 	// (kt exec) instead of reading logs. Instances then names just it.
 	Exec *ExecRequest `json:"exec,omitempty"`
+	// Session, when set, announces an interactive kt exec session (-i/-t):
+	// the worker attaches to it on the master instead of replying.
+	// Instances names its instance, so a worker that predates sessions
+	// answers with logs, which tells the master it cannot run them.
+	Session *SessionRequest `json:"session,omitempty"`
+}
+
+// SessionRequest names a session waiting on the master for its worker.
+type SessionRequest struct {
+	ID string `json:"id"`
 }
 
 // ExecRequest runs Command in Instance, without a terminal or stdin.

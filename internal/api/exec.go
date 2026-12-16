@@ -52,26 +52,6 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, id Identity) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if req.Instance == "" {
-		writeErr(w, http.StatusBadRequest, CodeInvalid, "instance is required")
-		return
-	}
-	if len(req.Command) == 0 || req.Command[0] == "" {
-		writeErr(w, http.StatusBadRequest, CodeInvalid, "command is required")
-		return
-	}
-	size := 0
-	for _, a := range req.Command {
-		size += len(a)
-		if strings.ContainsRune(a, 0) {
-			writeErr(w, http.StatusBadRequest, CodeInvalid, "command arguments must not contain NUL bytes")
-			return
-		}
-	}
-	if len(req.Command) > execMaxArgs || size > execMaxArgBytes {
-		writeErr(w, http.StatusBadRequest, CodeInvalid, fmt.Sprintf("command is limited to %d arguments and %d bytes", execMaxArgs, execMaxArgBytes))
-		return
-	}
 	timeout := execDefaultTimeout
 	if req.TimeoutSeconds != 0 {
 		timeout = time.Duration(req.TimeoutSeconds) * time.Second
@@ -80,36 +60,8 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, id Identity) {
 			return
 		}
 	}
-
-	all, err := s.M.ListInstances()
-	if err != nil {
-		fromError(w, err)
-		return
-	}
-	node := ""
-	for _, in := range all {
-		if in.ID == req.Instance {
-			node = in.Node
-			break
-		}
-	}
-	if node == "" {
-		writeErr(w, http.StatusNotFound, CodeNotFound, fmt.Sprintf("instance %s not found (kt get instances lists IDs)", req.Instance))
-		return
-	}
-	nodes, err := s.M.Nodes.List()
-	if err != nil {
-		fromError(w, err)
-		return
-	}
-	fresh := false
-	for _, n := range nodes {
-		if n.Name == node && s.now().Sub(n.LastHeartbeat) <= logStale {
-			fresh = true
-		}
-	}
-	if !fresh {
-		writeErr(w, http.StatusServiceUnavailable, CodeInternal, fmt.Sprintf("worker %s is not reporting to the master; cannot exec in %s now", node, req.Instance))
+	node, ok := s.execTarget(w, req)
+	if !ok {
 		return
 	}
 
@@ -138,6 +90,62 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, id Identity) {
 		return
 	}
 	writeJSON(w, http.StatusOK, ExecResponse{Instance: req.Instance, Node: node, ExecResult: *rep.Exec})
+}
+
+// execTarget checks a command for an instance and finds the worker that
+// runs it, answering the caller itself when it cannot (ok false).
+func (s *Server) execTarget(w http.ResponseWriter, req ExecRequest) (node string, ok bool) {
+	if req.Instance == "" {
+		writeErr(w, http.StatusBadRequest, CodeInvalid, "instance is required")
+		return "", false
+	}
+	if len(req.Command) == 0 || req.Command[0] == "" {
+		writeErr(w, http.StatusBadRequest, CodeInvalid, "command is required")
+		return "", false
+	}
+	size := 0
+	for _, a := range req.Command {
+		size += len(a)
+		if strings.ContainsRune(a, 0) {
+			writeErr(w, http.StatusBadRequest, CodeInvalid, "command arguments must not contain NUL bytes")
+			return "", false
+		}
+	}
+	if len(req.Command) > execMaxArgs || size > execMaxArgBytes {
+		writeErr(w, http.StatusBadRequest, CodeInvalid, fmt.Sprintf("command is limited to %d arguments and %d bytes", execMaxArgs, execMaxArgBytes))
+		return "", false
+	}
+	all, err := s.M.ListInstances()
+	if err != nil {
+		fromError(w, err)
+		return "", false
+	}
+	for _, in := range all {
+		if in.ID == req.Instance {
+			node = in.Node
+			break
+		}
+	}
+	if node == "" {
+		writeErr(w, http.StatusNotFound, CodeNotFound, fmt.Sprintf("instance %s not found (kt get instances lists IDs)", req.Instance))
+		return "", false
+	}
+	nodes, err := s.M.Nodes.List()
+	if err != nil {
+		fromError(w, err)
+		return "", false
+	}
+	fresh := false
+	for _, n := range nodes {
+		if n.Name == node && s.now().Sub(n.LastHeartbeat) <= logStale {
+			fresh = true
+		}
+	}
+	if !fresh {
+		writeErr(w, http.StatusServiceUnavailable, CodeInternal, fmt.Sprintf("worker %s is not reporting to the master; cannot exec in %s now", node, req.Instance))
+		return "", false
+	}
+	return node, true
 }
 
 // auditCommand quotes a command for the audit log, cut to a readable size.

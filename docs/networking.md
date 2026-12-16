@@ -158,6 +158,40 @@ kt setup traefik --print             # print the manifest without applying it
 - Traefik reads its routes from the master (`GET /api/v1/ingress/traefik`, Traefik's HTTP provider, mTLS with an `ingress` role identity that may only read those routes). New Ingresses, changed backends, and new certificates take effect without a restart, within a few seconds.
 - Safe to rerun: the identity and ports from the previous install are kept, and an unchanged Box restarts nothing. If the API in your context uses a loopback address, pass `--master-url https://ADDRESS:9433`.
 
+### Choosing or changing the Traefik ports
+
+`kt setup traefik` serves HTTP on host port `80` and HTTPS on `443` of the worker running Traefik. Use `--http-port` and `--https-port` to pick other ports, for example when something else on that worker already uses 80/443:
+
+```sh
+kt setup traefik --http-port 8080 --https-port 8443
+```
+
+To change the ports of a Traefik that is already installed, run the same command again with the new ports. Nothing else changes: the identity and routes are kept, the `traefik` Box gets a new revision, and the worker closes the old ports and opens the new ones. A port you leave out keeps its current value, so `kt setup traefik --https-port 8443` changes only HTTPS. To go back to the defaults, pass them explicitly: `--http-port 80 --https-port 443`.
+
+Check the result:
+
+```sh
+kt get services -b traefik        # the web and websecure Services and their host ports
+curl -I http://WORKER-ADDRESS:8080/ -H 'Host: notes.lab.example'
+```
+
+Then let the traffic through to the new ports:
+
+- **Host firewall:** the installer opens only the API port (and NodePorts with `--open-nodeports`), not the Traefik ports. With ufw on the worker running Traefik (`master-worker-node`, usually the master host):
+
+  ```sh
+  sudo ufw allow 8080/tcp comment 'Kontiner Traefik HTTP'
+  sudo ufw allow 8443/tcp comment 'Kontiner Traefik HTTPS'
+  sudo ufw delete allow 80/tcp     # the old ports, if they were opened
+  sudo ufw delete allow 443/tcp
+  ```
+
+- **Router or cloud:** forward or allow the new ports to that worker's address (a port forward on the router, a security group rule in the cloud). You can also keep public ports 80/443 and forward them to the new host ports, for example public `443` → worker `8443`, so URLs need no port number.
+
+- **Redirect to HTTPS:** for a host with `tlsRef`, Traefik redirects HTTP to `https://HOST/` without a port, that is to 443. With another HTTPS port, either forward public 443 to it as above, or use URLs with the port (`https://notes.lab.example:8443/`).
+
+Use `--print` to see the manifest with the chosen ports without applying it.
+
 ### TLS
 
 `tlsRef` is the name of a Kontiner Secret in the same Box, with the keys `tls.crt` and `tls.key` (PEM). If the source is Vault, the plugin syncs that pair into the Secret store.

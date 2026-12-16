@@ -1,6 +1,6 @@
 # Deploying a Box
 
-**Status**: The manifest format, validation, `kt apply` (`--dry-run`, `--wait`, `--output json`), `operation get|wait|abort`, `describe box`, `get boxes`, `rollback box`, `delete box`, `volume create`, and the master's rollout controller (Workloads, Service readiness, Ingress acknowledgement) are available (✅). Workers and the ingress controller use the assignment, instance status, and ingress config/ack APIs. The ingress controller is Traefik, installed with `kt setup traefik` (see [Networking](networking.md#ingress-public-and-tls)); without Traefik, the rollout of a Box with an Ingress waits for the ingress acknowledgement.
+**Status**: The manifest format, validation, `kt apply` (`--dry-run`, `--wait`, `--output json`), `operation get|wait|abort`, `get KIND [NAME]` and `describe KIND NAME` for every kind (`-o text|json|yaml`), `rollback box`, `delete box`, `volume create`, and the master's rollout controller (Workloads, Service readiness, Ingress acknowledgement) are available (✅). Workers and the ingress controller use the assignment, instance status, and ingress config/ack APIs. The ingress controller is Traefik, installed with `kt setup traefik` (see [Networking](networking.md#ingress-public-and-tls)); without Traefik, the rollout of a Box with an Ingress waits for the ingress acknowledgement.
 
 A Box is the deploy unit: one bundle that groups Volumes, Workloads, Services, and Ingresses so they are applied, rolled back, and deleted together. See [Concepts](concepts.md#box) for the scope of a Box.
 
@@ -207,6 +207,7 @@ Only one operation per Box may run at a time. A second apply is rejected (code 5
 
 ```sh
 kt describe box notes      # ✅ desired revision, last successful, actual instances
+kt describe wl notes       # ✅ one workload: spec, status, instances (-o yaml|json)
 kt operation get OP_ID     # ✅ progress and failure reason
 ```
 
@@ -248,16 +249,43 @@ kt exec --timeout 2m pg-primary-0a1b2c3d -- psql -U postgres -c 'select 1'
 running instance, on any worker, then prints its stdout and stderr. `kt`
 exits with that command's exit code, so it works in scripts.
 
+### Open a shell inside an instance
+
+```sh
+kt exec -it notes-notes-1a2b3c4d -- sh        # or bash, if the image has it
+kt exec -it pg-primary-0a1b2c3d -- psql -U postgres
+kt exec -i pg-primary-0a1b2c3d -- psql -U postgres < seed.sql
+```
+
+With `-i` (`--stdin`), `-t` (`--tty`), or both (`-it`), the session is
+interactive. Input and output stream both ways until the command exits, and
+`kt` then exits with its exit code.
+
+- **`-t`** runs the command on a terminal. Your terminal switches to raw
+  mode, so Ctrl-C, Ctrl-D, and Tab go to the remote command. Window resizes
+  are passed through, and `TERM` is copied. Leave the shell with `exit` or
+  Ctrl-D. If standard input is not a terminal (a pipe or a file), `kt` warns
+  and runs without one.
+- **`-i`** sends standard input. Without `-t`, stdout and stderr stay
+  separate, and Ctrl-C ends the session and stops the remote command.
+- **No time limit:** `--timeout` does not apply. The master ends a session
+  after 30 minutes with no input or output, or when either side disconnects,
+  and the worker then stops the command.
+- **Workers must run this release or later.** An older worker refuses with
+  "does not support interactive exec". Upgrade it with `install.sh`.
+
+### How `kt exec` works
+
 - **How it runs:** like `kt logs`, the request goes through the master. The
   worker picks it up with a long poll and runs `runc exec` in the container's
   namespaces, as the container process's user and in its working directory.
-- **No terminal and no stdin:** there is no interactive shell. Run one command
-  at a time, for example `sh -c '...'` for a pipeline.
-- **Limits:** the command runs to completion, for at most `--timeout`
-  (default 30s, at most 10m). Output is limited to 320 KiB per stream.
+- **Without `-i`/`-t`** there is no terminal and no stdin. The command
+  runs to completion, for at most `--timeout` (default 30s, at most 10m).
+  Output is limited to 320 KiB per stream.
 - **Options go before the instance ID.** Everything after `--` is the command.
-- **Access:** only operator identities may use it, and the master logs every
-  exec (`audit: exec in ...`).
+- **Access:** only operator identities may use it. The master logs every
+  exec (`audit: exec in ...`), and logs each interactive session when it
+  starts and when it ends (`audit: exec session ...`).
 - **The command must exist in the image.** Minimal images (distroless,
   `scratch`) often have no shell or tools.
 

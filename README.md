@@ -18,7 +18,7 @@ Latest release: [**v0.1.13**](https://github.com/savana-id/kontiner/releases/tag
 - **Stateful workloads.** Named Btrfs volumes with a single writer, fencing, and
   proof of stop before another node takes over.
 - **Batteries included.** Internal DNS, NodePort Services, Traefik Ingress with
-  TLS, CronJobs, a private registry, [`kt logs`/`kt exec`](docs/deploy-box.md#5-debug-an-instance), Prometheus/Loki/Grafana
+  TLS, CronJobs, a private registry, [`kt logs`/`kt exec -it`](docs/deploy-box.md#5-debug-an-instance), Prometheus/Loki/Grafana
   with `kt setup monitoring`, and a GitHub Action for deploys.
 - **Works across subnets.** Workers on the same LAN are routed directly;
   workers behind a router are joined with IP-in-IP.
@@ -198,8 +198,11 @@ an Ingress to the Box. A single Traefik on `master-worker-node` serves every
 Ingress on ports 80/443 ([Ingress and TLS](docs/networking.md#ingress-public-and-tls)):
 
 ```sh
-kt setup traefik
+kt setup traefik                                  # ports 80 and 443
+kt setup traefik --http-port 8080 --https-port 8443   # other ports; rerun to change them
 ```
+
+See [Choosing or changing the Traefik ports](docs/networking.md#choosing-or-changing-the-traefik-ports) for the firewall and router side.
 
 A worker can also run a Box from a local file without a master: copy `hello.yaml` to `/var/lib/kontiner/boxes/` and run `sudo kt worker run` ([standalone mode](docs/setup-worker.md#standalone-mode-without-a-master)).
 
@@ -225,6 +228,20 @@ Ready-made example manifests are in [`scripts/samples/`](scripts/samples), inclu
 | `secrets` | `secret` |
 
 Examples: `kt get box`, `kt get svc --output json`, `kt describe bx shop`, `kt delete bx shop`. A deployer (CI) identity only sees resources of the Boxes it is allowed to use.
+
+Give a NAME to see one object (an ID for instances and operations), and
+`-o`/`--output` to choose `text`, `json`, or `yaml`. `kt describe KIND NAME`
+works for every kind: it shows the object's spec from the Box's desired
+revision, its live status, and, for workloads and nodes, their instances.
+When two Boxes use the same name, pick one with `--box`.
+
+```sh
+kt get svc web -o yaml           # one Service
+kt describe wl web               # spec, status, and instances of a Workload
+kt describe svc web --box shop -o json
+kt describe node worker-a        # node status and the instances on it
+kt describe inst shop-web-1a2b3c4d
+```
 
 ## Uninstall
 

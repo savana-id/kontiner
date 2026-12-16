@@ -172,8 +172,9 @@ func runConnected(ctx context.Context, m *agent.Master, dataDir, advertise strin
 		}
 	}
 	instances := worker.NewLayout(dataDir).Instances
+	runcExec := agent.RuncExec{Roots: []string{filepath.Join(dataDir, "runc"), filepath.Join(dataDir, bootstrapDir, "runc")}}
 	logs := &agent.LogServer{API: m, Dir: instances, Log: stdout,
-		Exec: agent.RuncExec{Roots: []string{filepath.Join(dataDir, "runc"), filepath.Join(dataDir, bootstrapDir, "runc")}}.Exec}
+		Exec: runcExec.Exec, Session: runcExec.Session}
 	go logs.Run(ctx)
 	s.Ship = &agent.LogShipper{Dir: instances, Node: m.Node, Log: stdout}
 	go s.Ship.Run(ctx)

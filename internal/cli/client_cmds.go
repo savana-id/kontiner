@@ -279,9 +279,16 @@ func runOperation(args []string, stdout, stderr io.Writer) int {
 func runGetNodes(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("kt get nodes", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	output := fs.String("output", "text", "text or json")
+	output := outputFlag(fs, "text")
 	o := connFlags(fs)
-	if err := fs.Parse(args); err != nil {
+	name, err := parseWithName(fs, args)
+	if err != nil {
+		if err != flag.ErrHelp {
+			fmt.Fprintln(stderr, "kt get nodes:", err)
+		}
+		return deploy.ExitInvalid
+	}
+	if !checkOutput(*output, stderr) {
 		return deploy.ExitInvalid
 	}
 	c, code := connect(o, stderr)
@@ -294,8 +301,20 @@ func runGetNodes(args []string, stdout, stderr io.Writer) int {
 	if err := c.JSON(context.Background(), "GET", "/api/v1/nodes", nil, &list); err != nil {
 		return apiExit(err, stderr)
 	}
-	if *output == "json" {
-		printJSON(stdout, list.Items)
+	if name != "" {
+		kept := list.Items[:0]
+		for _, n := range list.Items {
+			if n["name"] == name {
+				kept = append(kept, n)
+			}
+		}
+		if list.Items = kept; len(kept) == 0 {
+			fmt.Fprintf(stderr, "node %s not found\n", name)
+			return deploy.ExitFailed
+		}
+	}
+	if structured(*output) {
+		printData(stdout, *output, list.Items)
 		return 0
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
@@ -312,46 +331,60 @@ func runGetNodes(args []string, stdout, stderr io.Writer) int {
 func runGetBoxes(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("kt get boxes", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	output := fs.String("output", "text", "text or json")
+	output := outputFlag(fs, "text")
 	o := connFlags(fs)
-	if err := fs.Parse(args); err != nil {
+	name, err := parseWithName(fs, args)
+	if err != nil {
+		if err != flag.ErrHelp {
+			fmt.Fprintln(stderr, "kt get boxes:", err)
+		}
+		return deploy.ExitInvalid
+	}
+	if !checkOutput(*output, stderr) {
 		return deploy.ExitInvalid
 	}
 	c, code := connect(o, stderr)
 	if c == nil {
 		return code
 	}
-	var list struct {
-		Items []struct {
-			Name                  string    `json:"name"`
-			Revision              int64     `json:"revision"`
-			LastSucceededRevision int64     `json:"lastSucceededRevision"`
-			LastOperationPhase    string    `json:"lastOperationPhase"`
-			Instances             int       `json:"instances"`
-			Ready                 int       `json:"ready"`
-			UpdatedAt             time.Time `json:"updatedAt"`
-		} `json:"items"`
+	type boxItem struct {
+		Name                  string    `json:"name"`
+		Revision              int64     `json:"revision"`
+		LastSucceededRevision int64     `json:"lastSucceededRevision"`
+		LastOperationPhase    string    `json:"lastOperationPhase"`
+		Instances             int       `json:"instances"`
+		Ready                 int       `json:"ready"`
+		UpdatedAt             time.Time `json:"updatedAt"`
 	}
-	var raw json.RawMessage
+	var raw struct {
+		Items []json.RawMessage `json:"items"`
+	}
 	if err := c.JSON(context.Background(), "GET", "/api/v1/boxes", nil, &raw); err != nil {
 		return apiExit(err, stderr)
 	}
-	if err := json.Unmarshal(raw, &list); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	if *output == "json" {
-		var items struct {
-			Items json.RawMessage `json:"items"`
+	items, rawItems := []boxItem{}, []json.RawMessage{}
+	for _, r := range raw.Items {
+		var b boxItem
+		if err := json.Unmarshal(r, &b); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
 		}
-		_ = json.Unmarshal(raw, &items)
-		fmt.Fprintln(stdout, string(items.Items))
+		if name == "" || b.Name == name {
+			items, rawItems = append(items, b), append(rawItems, r)
+		}
+	}
+	if name != "" && len(items) == 0 {
+		fmt.Fprintf(stderr, "box %s not found\n", name)
+		return deploy.ExitFailed
+	}
+	if structured(*output) {
+		printData(stdout, *output, rawItems)
 		return 0
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tREVISION\tLAST GOOD\tLAST OPERATION\tREADY\tUPDATED")
 	now := time.Now()
-	for _, b := range list.Items {
+	for _, b := range items {
 		good, phase := "-", b.LastOperationPhase
 		if b.LastSucceededRevision > 0 {
 			good = strconv.FormatInt(b.LastSucceededRevision, 10)
@@ -363,7 +396,7 @@ func runGetBoxes(args []string, stdout, stderr io.Writer) int {
 			now.Sub(b.UpdatedAt).Truncate(time.Second))
 	}
 	_ = tw.Flush()
-	if len(list.Items) == 0 {
+	if len(items) == 0 {
 		fmt.Fprintln(stderr, "no boxes (apply one with: kt apply -f FILE)")
 	}
 	return 0
@@ -532,34 +565,6 @@ func runDelete(args []string, stdout, stderr io.Writer) int {
 		return deploy.ExitSucceeded
 	}
 	return waitFor(ctx, c, res.Result, *timeout, *output, stdout, stderr)
-}
-
-func runDescribe(args []string, stdout, stderr io.Writer) int {
-	if len(args) < 2 || !isBox(args[0]) || strings.HasPrefix(args[1], "-") {
-		fmt.Fprintln(stderr, "Usage: kt describe box NAME [--output text|json]")
-		return deploy.ExitInvalid
-	}
-	fs := flag.NewFlagSet("kt describe box", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	output := fs.String("output", "text", "text or json")
-	o := connFlags(fs)
-	if err := fs.Parse(args[2:]); err != nil {
-		return deploy.ExitInvalid
-	}
-	c, code := connect(o, stderr)
-	if c == nil {
-		return code
-	}
-	var raw json.RawMessage
-	if err := c.JSON(context.Background(), "GET", "/api/v1/boxes/"+url.PathEscape(args[1]), nil, &raw); err != nil {
-		return apiExit(err, stderr)
-	}
-	if *output == "json" {
-		printJSON(stdout, raw)
-		return 0
-	}
-	printDescribe(stdout, raw, time.Now())
-	return 0
 }
 
 type boxDescription struct {

@@ -32,6 +32,9 @@
 //	GET  /api/v1/logs?box=|workload=|instance= operator, deployer  recent logs, read from the workers
 //	GET  /api/v1/nodes/{name}/log-requests worker (own node)       long poll for log requests
 //	POST /api/v1/nodes/{name}/log-replies  worker (own node)       answer a log request
+//	POST /api/v1/exec                      operator                   run a command in an instance (kt exec)
+//	POST /api/v1/exec/session              operator                   interactive kt exec -i/-t (streams both ways)
+//	POST /api/v1/nodes/{name}/exec-sessions/{id} worker (own node)  join an interactive exec session
 //	POST /api/v1/monitoring/credentials    operator                   monitoring identity for Prometheus
 //	GET  /metrics, /api/v1/metrics/targets operator, monitoring
 //
@@ -83,7 +86,8 @@ type Server struct {
 	Targets []metrics.Target // operator-configured scrape targets
 	Now     func() time.Time
 
-	logs logrelay.Relay // log requests waiting for workers (kt logs)
+	logs     logrelay.Relay // log requests waiting for workers (kt logs)
+	sessions sessions       // interactive kt exec sessions
 }
 
 func (s *Server) now() time.Time {
@@ -144,6 +148,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.logRoutes(mux)
 	s.execRoutes(mux)
 	s.kindRoutes(mux)
+	s.sessionRoutes(mux)
 	mux.HandleFunc("POST /api/v1/monitoring/credentials", s.require(s.monitoringCredentials, ca.RoleOperator))
 	mux.HandleFunc("GET /api/v1/boxes/{name}", s.requireID(s.getBox, ca.RoleOperator, ca.RoleDeployer))
 	mux.HandleFunc("DELETE /api/v1/boxes/{name}", s.requireID(s.deleteBox, ca.RoleOperator))

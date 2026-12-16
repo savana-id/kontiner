@@ -20,8 +20,26 @@ import (
 type kind struct {
 	name    string   // canonical (plural) name
 	aliases []string // also accepted: singular, short
+	title   string   // the kind's name in describe output
 	path    string   // list endpoint
+	bundle  string   // the Box bundle's list of this kind's specs (Box members only)
 	columns []column
+}
+
+// key is the field that names one item: an ID for instances and operations.
+func (k kind) key() string {
+	if k.name == "instances" || k.name == "operations" {
+		return "id"
+	}
+	if k.name == "kinds" {
+		return "kind"
+	}
+	return "name"
+}
+
+// boxScoped reports whether items of k belong to a Box (--box applies).
+func (k kind) boxScoped() bool {
+	return k.name != "nodes" && k.name != "boxes" && k.name != "operations" && k.name != "kinds" && k.name != "objects"
 }
 
 type column struct {
@@ -32,30 +50,30 @@ type column struct {
 // kinds lists every resource `get` knows, in help order. nodes and boxes
 // have their own renderers.
 var kinds = []kind{
-	{name: "nodes", aliases: []string{"node", "no"}},
-	{name: "boxes", aliases: []string{"box", "bx"}},
-	{name: "external-secrets", aliases: []string{"external-secret", "externalsecret", "externalsecrets", "es"}, path: "/api/v1/external-secrets", columns: []column{
+	{name: "nodes", aliases: []string{"node", "no"}, title: "Node"},
+	{name: "boxes", aliases: []string{"box", "bx"}, title: "Box"},
+	{name: "external-secrets", aliases: []string{"external-secret", "externalsecret", "externalsecrets", "es"}, title: "ExternalSecret", bundle: "externalSecrets", path: "/api/v1/external-secrets", columns: []column{
 		{"BOX", field("box")}, {"NAME", field("name")}, {"VAULT PATH", field("vaultPath")},
 	}},
-	{name: "secrets", aliases: []string{"secret"}, path: "/api/v1/secrets", columns: []column{
+	{name: "secrets", aliases: []string{"secret"}, title: "Secret", path: "/api/v1/secrets", columns: []column{
 		{"BOX", field("box")}, {"NAME", field("name")}, {"KEYS", field("keys")}, {"SOURCE VERSION", field("sourceVersion")}, {"AGE", age("updatedAt")},
 	}},
-	{name: "workloads", aliases: []string{"workload", "wl"}, path: "/api/v1/workloads", columns: []column{
+	{name: "workloads", aliases: []string{"workload", "wl"}, title: "Workload", bundle: "workloads", path: "/api/v1/workloads", columns: []column{
 		{"BOX", field("box")}, {"NAME", field("name")}, {"IMAGE", field("image")},
 		{"READY", func(m map[string]any) string { return fmt.Sprintf("%s/%s", field("ready")(m), field("replicas")(m)) }},
 		{"INSTANCES", field("instances")}, {"REVISION", field("revision")},
 	}},
-	{name: "services", aliases: []string{"service", "svc"}, path: "/api/v1/services", columns: []column{
+	{name: "services", aliases: []string{"service", "svc"}, title: "Service", bundle: "services", path: "/api/v1/services", columns: []column{
 		{"BOX", field("box")}, {"NAME", field("name")}, {"WORKLOAD", field("workload")}, {"PROTOCOL", field("protocol")},
 		{"PORT", func(m map[string]any) string { return field("port")(m) + "->" + field("targetPort")(m) }},
 		{"TYPE", field("type")}, {"NODEPORT", field("nodePort")},
 		{"ENDPOINTS", field("endpoints")},
 	}},
-	{name: "ingresses", aliases: []string{"ingress", "ing"}, path: "/api/v1/ingresses", columns: []column{
+	{name: "ingresses", aliases: []string{"ingress", "ing"}, title: "Ingress", bundle: "ingresses", path: "/api/v1/ingresses", columns: []column{
 		{"BOX", field("box")}, {"NAME", field("name")}, {"HOST", field("host")}, {"PATH", field("path")},
 		{"SERVICE", field("service")}, {"TLS", field("tlsRef")}, {"BACKENDS", field("backends")},
 	}},
-	{name: "volumes", aliases: []string{"volume", "vol"}, path: "/api/v1/volumes", columns: []column{
+	{name: "volumes", aliases: []string{"volume", "vol"}, title: "Volume", path: "/api/v1/volumes", columns: []column{
 		{"NAME", field("name")}, {"STATUS", func(m map[string]any) string {
 			if m["status"] == "Creating" {
 				return "Creating on " + field("requestedOn")(m)
@@ -64,7 +82,7 @@ var kinds = []kind{
 		}}, {"BOX", field("box")}, {"NODES", field("nodes")}, {"OWNER", field("owner")},
 		{"GENERATION", field("generation")}, {"USED BY", field("usedBy")},
 	}},
-	{name: "cronjobs", aliases: []string{"cronjob", "cj", "cron"}, path: "/api/v1/cronjobs", columns: []column{
+	{name: "cronjobs", aliases: []string{"cronjob", "cj", "cron"}, title: "CronJob", bundle: "cronJobs", path: "/api/v1/cronjobs", columns: []column{
 		{"BOX", field("box")}, {"NAME", field("name")}, {"SCHEDULE", func(m map[string]any) string {
 			if z := field("timeZone")(m); z != "" {
 				return field("schedule")(m) + " (" + z + ")"
@@ -78,7 +96,7 @@ var kinds = []kind{
 			return until(field("nextSchedule")(m))
 		}},
 	}},
-	{name: "instances", aliases: []string{"instance", "inst", "ins"}, path: "/api/v1/instances", columns: []column{
+	{name: "instances", aliases: []string{"instance", "inst", "ins"}, title: "Instance", path: "/api/v1/instances", columns: []column{
 		{"ID", field("id")}, {"BOX", field("box")}, {"WORKLOAD", field("workload")}, {"REVISION", field("revision")},
 		{"NODE", field("node")}, {"IP", field("ip")}, {"PHASE", func(m map[string]any) string {
 			p := field("phase")(m)
@@ -88,11 +106,11 @@ var kinds = []kind{
 			return p
 		}}, {"READY", field("ready")}, {"AGE", age("createdAt")},
 	}},
-	{name: "kinds", aliases: []string{"kind", "crd", "crds"}, path: "/api/v1/kinds", columns: []column{
+	{name: "kinds", aliases: []string{"kind", "crd", "crds"}, title: "Kind", path: "/api/v1/kinds", columns: []column{
 		{"KIND", field("kind")}, {"APIVERSION", func(m map[string]any) string { return fmt.Sprint(m["group"], "/", m["version"]) }},
 		{"OWNER", field("owner")}, {"UPDATED", age("updatedAt")}}},
-	{name: "objects", aliases: []string{"object", "obj"}},
-	{name: "operations", aliases: []string{"operation", "op", "ops"}, path: "/api/v1/operations", columns: []column{
+	{name: "objects", aliases: []string{"object", "obj"}, title: "Object"},
+	{name: "operations", aliases: []string{"operation", "op", "ops"}, title: "Operation", path: "/api/v1/operations", columns: []column{
 		{"ID", field("id")}, {"TYPE", field("type")}, {"TARGET", field("target")}, {"PHASE", field("phase")},
 		{"AGE", age("createdAt")}, {"REASON", func(m map[string]any) string { return truncate(field("reason")(m), 60) }},
 	}},
@@ -125,7 +143,8 @@ func kindHelp() string {
 	for _, k := range kinds {
 		parts = append(parts, fmt.Sprintf("  %-11s %s", k.name, strings.Join(k.aliases, ", ")))
 	}
-	return "Usage: kt get KIND [--box NAME] [--workload NAME] [--output text|json]\n" +
+	return "Usage: kt get KIND [NAME] [--box NAME] [--workload NAME] [-o text|json|yaml]\n" +
+		"  NAME: only that item (an ID for instances and operations); kt describe KIND NAME shows more\n" +
 		"       kt get objects PLUGIN-KIND [--box NAME]   (or kt get PLUGIN-KIND: objects of a kind a plugin registered)\n" +
 		"  --box/-b: workloads, instances, services, ingresses, volumes, cronjobs, external-secrets, secrets of one Box\n" +
 		"  --workload/-w: instances and services of one Workload\nKinds (and accepted short names):\n" + strings.Join(parts, "\n")
@@ -144,7 +163,7 @@ func runGet(args []string, stdout, stderr io.Writer) int {
 	switch k.name {
 	case "objects":
 		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
-			fmt.Fprintln(stderr, "Usage: kt get objects KIND [--box NAME] [--output text|json]  (kt get kinds lists the kinds)")
+			fmt.Fprintln(stderr, "Usage: kt get objects KIND [--box NAME] [-o text|json|yaml]  (kt get kinds lists the kinds)")
 			return deploy.ExitInvalid
 		}
 		return runGetObjects(args[1], args[2:], false, stdout, stderr)
@@ -155,9 +174,9 @@ func runGet(args []string, stdout, stderr io.Writer) int {
 	}
 	fs := flag.NewFlagSet("kt get "+k.name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	output := fs.String("output", "", "text or json (default: text, or json for secrets scoped to a Box)")
+	output := outputFlag(fs, "")
 	var box, workload string
-	if k.name != "operations" {
+	if k.boxScoped() {
 		fs.StringVar(&box, "box", "", "only those of this Box")
 		fs.StringVar(&box, "b", "", "short for --box")
 	}
@@ -166,18 +185,12 @@ func runGet(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&workload, "w", "", "short for --workload")
 	}
 	o := connFlags(fs)
-	if err := fs.Parse(args[1:]); err != nil {
+	name, err := parseWithName(fs, args[1:])
+	if err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
-		return deploy.ExitInvalid
-	}
-	if fs.NArg() != 0 {
-		fmt.Fprintf(stderr, "kt get %s: unexpected argument %q (filter with --box NAME", k.name, fs.Arg(0))
-		if workload != "" || k.name == "instances" || k.name == "services" {
-			fmt.Fprint(stderr, " or --workload NAME")
-		}
-		fmt.Fprintln(stderr, ")")
+		fmt.Fprintf(stderr, "kt get %s: %v\n", k.name, err)
 		return deploy.ExitInvalid
 	}
 	path := k.path
@@ -189,8 +202,7 @@ func runGet(args []string, stdout, stderr io.Writer) int {
 		}
 		path = "/api/v1/boxes/" + url.PathEscape(box) + "/secrets"
 	}
-	if *output != "" && *output != "text" && *output != "json" {
-		fmt.Fprintln(stderr, "--output must be text or json")
+	if !checkOutput(*output, stderr) {
 		return deploy.ExitInvalid
 	}
 	c, code := connect(o, stderr)
@@ -204,7 +216,21 @@ func runGet(args []string, stdout, stderr io.Writer) int {
 		if err := c.JSON(context.Background(), "GET", path, nil, &list); err != nil {
 			return apiExit(err, stderr)
 		}
-		printJSON(stdout, list.Items)
+		items := list.Items[:0]
+		for _, it := range list.Items {
+			if name == "" || it.Name == name {
+				items = append(items, it)
+			}
+		}
+		if name != "" && len(items) == 0 {
+			fmt.Fprintf(stderr, "secret %s not found in box %s\n", name, box)
+			return deploy.ExitFailed
+		}
+		format := *output
+		if format == "" {
+			format = "json"
+		}
+		printData(stdout, format, items)
 		return 0
 	}
 	var list struct {
@@ -213,17 +239,25 @@ func runGet(args []string, stdout, stderr io.Writer) int {
 	if err := c.JSON(context.Background(), "GET", path, nil, &list); err != nil {
 		return apiExit(err, stderr)
 	}
-	if !scopedSecrets && (box != "" || workload != "") {
+	if (!scopedSecrets && (box != "" || workload != "")) || name != "" {
 		kept := list.Items[:0]
 		for _, it := range list.Items {
-			if (box == "" || it["box"] == box) && (workload == "" || it["workload"] == workload) {
+			if (scopedSecrets || box == "" || it["box"] == box) && (workload == "" || it["workload"] == workload) &&
+				(name == "" || it[k.key()] == name) {
 				kept = append(kept, it)
 			}
 		}
 		list.Items = kept
 	}
-	if *output == "json" {
-		printJSON(stdout, list.Items)
+	if name != "" && len(list.Items) == 0 {
+		fmt.Fprintf(stderr, "%s %s not found%s\n", strings.ToLower(k.title), name, inBox(box))
+		if k.name == "instances" {
+			fmt.Fprintln(stderr, "NAME is an instance ID; to list the instances of a Box or Workload, use --box NAME or --workload NAME")
+		}
+		return deploy.ExitFailed
+	}
+	if structured(*output) {
+		printData(stdout, *output, list.Items)
 		return 0
 	}
 	if len(list.Items) == 0 {
@@ -261,6 +295,13 @@ func runGet(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = tw.Flush()
 	return 0
+}
+
+func inBox(box string) string {
+	if box == "" {
+		return ""
+	}
+	return " in box " + box
 }
 
 // field renders a JSON value: numbers without decimals, lists joined.
@@ -404,7 +445,7 @@ var volumePoll = time.Second
 func runGetObjects(name string, args []string, guessed bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("kt get objects", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	output := fs.String("output", "text", "text or json")
+	output := outputFlag(fs, "text")
 	var box string
 	fs.StringVar(&box, "box", "", "only those of this Box")
 	fs.StringVar(&box, "b", "", "short for --box")
@@ -415,8 +456,8 @@ func runGetObjects(name string, args []string, guessed bool, stdout, stderr io.W
 		}
 		return deploy.ExitInvalid
 	}
-	if fs.NArg() != 0 || *output != "text" && *output != "json" || box != "" && !manifest.ValidName(box) {
-		fmt.Fprintln(stderr, "Usage: kt get objects KIND [--box NAME] [--output text|json]")
+	if fs.NArg() != 0 || !checkOutput(*output, stderr) || box != "" && !manifest.ValidName(box) {
+		fmt.Fprintln(stderr, "Usage: kt get objects KIND [--box NAME] [-o text|json|yaml]")
 		return deploy.ExitInvalid
 	}
 	c, code := connect(o, stderr)
@@ -452,8 +493,8 @@ func runGetObjects(name string, args []string, guessed bool, stdout, stderr io.W
 	if err := c.JSON(ctx, "GET", path, nil, &list); err != nil {
 		return apiExit(err, stderr)
 	}
-	if *output == "json" {
-		printJSON(stdout, list.Items)
+	if structured(*output) {
+		printData(stdout, *output, list.Items)
 		return 0
 	}
 	if len(list.Items) == 0 {

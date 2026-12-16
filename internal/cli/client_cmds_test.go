@@ -333,7 +333,7 @@ func TestGetKindsAndAliases(t *testing.T) {
 	if code, _, errOut := run("get", "wl", "--workload", "web"); code != 2 || !strings.Contains(errOut, "-workload") {
 		t.Errorf("--workload on workloads must be refused: %d %q", code, errOut)
 	}
-	if code, _, errOut := run("get", "inst", "web"); code != 2 || !strings.Contains(errOut, "--box NAME or --workload NAME") {
+	if code, _, errOut := run("get", "inst", "web"); code != 1 || !strings.Contains(errOut, "--box NAME or --workload NAME") {
 		t.Errorf("positional filter: %d %q", code, errOut)
 	}
 }

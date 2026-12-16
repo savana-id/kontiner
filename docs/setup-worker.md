@@ -5,7 +5,8 @@
 - ✅ Container executor (runc): pulls images by digest, ephemeral rootfs, named volumes, user namespaces, readiness, logs, graceful stop, and cleanup after an agent restart. The real runc/Btrfs smoke tests have not been run yet (see below).
 - Not yet: mounting Kontiner Secrets and init profiles. Workloads that use them are reported `Failed` with a clear reason. Syncing from Vault is planned through a separate plugin.
 - ✅ `kt node cordon|uncordon|drain|fence|unfence` (see [Node operations](#node-operations)).
-- Not yet: `describe node`, `label`, and moving volumes through the API/CLI (KON-2.5).
+- ✅ `kt describe node NAME` (status, capacity, and the instances on the node).
+- Not yet: `label`, and moving volumes through the API/CLI (KON-2.5).
 
 A worker runs the runtime: it pulls images, prepares the rootfs, sets up namespaces and cgroups, mounts volumes, runs init, and reports status to the master. The NGINX ingress role can be combined with a worker node in an early cluster.
 

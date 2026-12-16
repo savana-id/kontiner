@@ -513,3 +513,34 @@ func (m *Master) VolumeState(ctx context.Context, r api.VolumeStateRequest) (api
 	err := call(ctx, m.HTTP, http.MethodPost, m.nodeURL("/volume-state"), b, &vs)
 	return vs, err
 }
+
+// AttachSession joins the interactive exec session id that the master
+// announced: out (the command's output frames) streams as the request
+// body, and the returned body streams the client's input frames. Both stay
+// open for the whole session, so the call has no overall timeout; ctx
+// ends it.
+func (m *Master) AttachSession(ctx context.Context, id string, out io.Reader) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.nodeURL("/exec-sessions/"+url.PathEscape(id)), out)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-kontiner-exec")
+	hc := &http.Client{Transport: m.HTTP.Transport, CheckRedirect: noRedirect}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		ae := &APIError{Status: resp.StatusCode, Message: strings.TrimSpace(string(data))}
+		var eb struct {
+			Error struct{ Code, Message string } `json:"error"`
+		}
+		if json.Unmarshal(data, &eb) == nil && eb.Error.Message != "" {
+			ae.Code, ae.Message = eb.Error.Code, eb.Error.Message
+		}
+		return nil, ae
+	}
+	return resp.Body, nil
+}

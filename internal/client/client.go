@@ -287,3 +287,33 @@ func (c *Client) JSON(ctx context.Context, method, path string, v, out any) erro
 	}
 	return c.Do(ctx, method, path, http.Header{"Content-Type": {"application/json"}}, body, out)
 }
+
+// Stream sends a request whose body and response both stay open for as
+// long as ctx lasts (an interactive kt exec session): body is read while
+// the response is being read. headerWait bounds the wait for the answer to
+// begin. A non-2xx answer is returned as *APIError.
+func (c *Client) Stream(ctx context.Context, path, contentType string, body io.Reader, headerWait time.Duration) (io.ReadCloser, error) {
+	hc := c.WithResponseTimeout(headerWait).http
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	res, err := hc.Do(req)
+	if err != nil {
+		return nil, &TransportError{err}
+	}
+	if res.StatusCode/100 != 2 {
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		var wrap struct {
+			Error APIError `json:"error"`
+		}
+		if json.Unmarshal(raw, &wrap) != nil || wrap.Error.Code == "" {
+			wrap.Error = APIError{Code: "unknown", Message: http.StatusText(res.StatusCode)}
+		}
+		wrap.Error.Status = res.StatusCode
+		return nil, &wrap.Error
+	}
+	return res.Body, nil
+}
