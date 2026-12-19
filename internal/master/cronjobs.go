@@ -13,6 +13,7 @@ import (
 
 	"github.com/savana-id/kontiner/internal/cluster"
 	"github.com/savana-id/kontiner/internal/cron"
+	"github.com/savana-id/kontiner/internal/instance"
 	"github.com/savana-id/kontiner/internal/manifest"
 	"github.com/savana-id/kontiner/internal/scheduler"
 	"github.com/savana-id/kontiner/internal/store"
@@ -455,6 +456,85 @@ func (c *cronCtl) prune(st *CronJobState, keep int) error {
 	}
 	st.Runs = out
 	return nil
+}
+
+// forgetRun removes a finished run from its CronJob's record and releases
+// its instance. The record goes first: if the release then fails, sweep
+// does it.
+func (m *Master) forgetRun(a Assignment) error {
+	key := cronKey(a.Box, a.Job)
+	for {
+		it, err := m.KV.Get(key)
+		if errors.Is(err, store.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		var st CronJobState
+		if err := json.Unmarshal(it.Value, &st); err != nil {
+			return err
+		}
+		var keep []CronRun
+		for _, r := range st.Runs {
+			if r.Instance != a.InstanceID {
+				keep = append(keep, r)
+			}
+		}
+		if len(keep) == len(st.Runs) {
+			break
+		}
+		st.Runs = keep
+		raw, err := json.Marshal(st)
+		if err != nil {
+			return err
+		}
+		if _, err = m.KV.Put(key, raw, it.Revision); errors.Is(err, store.ErrConflict) {
+			continue // the controller recorded something: read again
+		} else if err != nil {
+			return err
+		}
+		break
+	}
+	c := &cronCtl{m: m, all: map[string]Assignment{a.InstanceID: a}, revs: map[string]int64{}}
+	return c.release(a.InstanceID)
+}
+
+// finishedRuns returns the finished runs of every CronJob by instance.
+func (m *Master) finishedRuns() (map[string]CronRun, error) {
+	states, err := m.KV.List("cronjobs/")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]CronRun{}
+	for _, it := range states {
+		var st CronJobState
+		if err := json.Unmarshal(it.Value, &st); err != nil {
+			return nil, err
+		}
+		for _, r := range st.Runs {
+			if r.Instance != "" && r.Phase != RunRunning {
+				out[r.Instance] = r
+			}
+		}
+	}
+	return out, nil
+}
+
+// shownPhase is the phase and reason to show for an instance that reported
+// s. A worker calls any exit it did not ask for Failed, and forgets how an
+// instance ended when it restarts; a CronJob run is meant to exit, so it
+// shows its recorded outcome, or its exit code until that is recorded.
+func shownPhase(a Assignment, s *InstanceStatus, finished map[string]CronRun) (phase, reason string) {
+	if a.Job != "" {
+		if r, ok := finished[a.InstanceID]; ok {
+			return r.Phase, r.Reason
+		}
+		if s.Phase == instance.PhaseFailed && s.Exit != nil && s.Exit.Exited && s.Exit.Code == 0 {
+			return RunSucceeded, ""
+		}
+	}
+	return string(s.Phase), s.Reason
 }
 
 // CronJobSummary is a CronJob with its schedule state and recent runs.

@@ -116,6 +116,10 @@ func (m *Master) GetBoxStatus(box string) (BoxStatus, error) {
 	if err != nil {
 		return BoxStatus{}, err
 	}
+	finished, err := m.finishedRuns()
+	if err != nil {
+		return BoxStatus{}, err
+	}
 	for _, a := range all {
 		if a.Box != box {
 			continue
@@ -123,7 +127,8 @@ func (m *Master) GetBoxStatus(box string) (BoxStatus, error) {
 		v := InstanceView{ID: a.InstanceID, Workload: a.Workload, Revision: a.RevisionNum, Node: a.Node,
 			Phase: "Assigned", Ready: ready(a, nodes), Stopping: a.Stop}
 		if s := trusted(a, nodes); s != nil {
-			v.Phase, v.Reason, v.IP = string(s.Phase), s.Reason, s.IP
+			v.Phase, v.Reason = shownPhase(a, s, finished)
+			v.IP = s.IP
 		}
 		out.Instances = append(out.Instances, v)
 	}
