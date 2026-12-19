@@ -78,6 +78,15 @@ func (m *Master) reconcileCronJobs(now time.Time) error {
 	c := &cronCtl{m: m, all: all, revs: revs, nodes: nodes, list: list, now: now}
 	var errs []error
 	desired := map[string]bool{}
+	// owned holds every run instance a CronJob's record names; unsure, the
+	// CronJobs whose record this pass could not settle. sweep releases the
+	// run instances no record names.
+	owned, unsure := map[string]bool{}, map[string]bool{}
+	own := func(st CronJobState) {
+		for _, r := range st.Runs {
+			owned[r.Instance] = true
+		}
+	}
 	names := make([]string, 0, len(recs))
 	for k := range recs {
 		names = append(names, k)
@@ -99,13 +108,20 @@ func (m *Master) reconcileCronJobs(now time.Time) error {
 				rev = it.Revision
 			}
 			before, _ := json.Marshal(st)
+			c.adopt(&st)
+			own(st)
 			if err := c.step(rec, cj, &st); err != nil {
+				unsure[key] = true
 				errs = append(errs, fmt.Errorf("%s/%s: %w", rec.Name, cj.Name, err))
 				continue
 			}
+			own(st)
 			if after, _ := json.Marshal(st); rev == 0 || string(after) != string(before) {
-				if _, err := m.KV.Put(key, after, rev); err != nil && !errors.Is(err, store.ErrConflict) {
-					errs = append(errs, err)
+				if _, err := m.KV.Put(key, after, rev); err != nil {
+					unsure[key] = true
+					if !errors.Is(err, store.ErrConflict) {
+						errs = append(errs, err)
+					}
 				}
 			}
 		}
@@ -124,10 +140,61 @@ func (m *Master) reconcileCronJobs(now time.Time) error {
 				errs, ok = append(errs, err), false
 			}
 		}
-		if ok {
-			if err := m.KV.Delete(key, it.Revision); err != nil && !errors.Is(err, store.ErrConflict) && !errors.Is(err, store.ErrNotFound) {
+		if !ok {
+			own(st)
+			continue
+		}
+		if err := m.KV.Delete(key, it.Revision); err != nil && !errors.Is(err, store.ErrNotFound) {
+			own(st)
+			if !errors.Is(err, store.ErrConflict) {
 				errs = append(errs, err)
 			}
+		}
+	}
+	if err := c.sweep(owned, unsure); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// adopt puts back the runs that were started but whose record was not saved
+// (a storage error after start). Their activation counts as handled, so it
+// is not started a second time, and follow sees them to their end.
+func (c *cronCtl) adopt(st *CronJobState) {
+	known := map[string]bool{}
+	for _, r := range st.Runs {
+		known[r.Instance] = true
+	}
+	var lost []Assignment
+	for id, a := range c.all {
+		if a.Box == st.Box && a.Job == st.Name && !a.Stop && !known[id] {
+			lost = append(lost, a)
+		}
+	}
+	sort.Slice(lost, func(i, j int) bool { return lost[i].CreatedAt.Before(lost[j].CreatedAt) })
+	for _, a := range lost {
+		// The activation time was lost with the record; the start is the
+		// closest known.
+		st.Runs = append(st.Runs, CronRun{Instance: a.InstanceID, Node: a.Node, Revision: a.RevisionNum,
+			Scheduled: a.CreatedAt, Started: a.CreatedAt, Phase: RunRunning})
+		if a.CreatedAt.After(st.LastSchedule) {
+			st.LastSchedule, st.Waiting = a.CreatedAt, ""
+		}
+	}
+}
+
+// sweep releases the run instances that no CronJob record names: one a
+// record dropped before its release went through, or one of a CronJob that
+// is gone (adopt took back the live runs of the others). Left alone,
+// collect never forgets them. A CronJob whose record this pass could not settle is left to the next.
+func (c *cronCtl) sweep(owned, unsure map[string]bool) error {
+	var errs []error
+	for id, a := range c.all {
+		if a.Job == "" || owned[id] || (a.Stop && !a.Keep) || unsure[cronKey(a.Box, a.Job)] {
+			continue
+		}
+		if err := c.release(id); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
@@ -204,17 +271,49 @@ func (c *cronCtl) finish(a Assignment) error {
 }
 
 // release lets collect forget a run's instance (stopping it if running).
+// The caller drops the run from its record once this returns nil, so a
+// conflict (a worker's status report rewrites the assignment on every
+// heartbeat) is retried on a fresh read, not left to a next round that
+// would no longer know the instance.
 func (c *cronCtl) release(id string) error {
-	a, ok := c.all[id]
-	if id == "" || !ok || (a.Stop && !a.Keep) {
+	if id == "" {
 		return nil
 	}
-	a.Stop, a.Keep = true, false
-	err := c.m.putAssignment(a, c.revs[id])
-	if errors.Is(err, store.ErrConflict) {
-		return nil // changed meanwhile; next round
+	if _, ok := c.all[id]; !ok {
+		return nil
 	}
-	return err
+	for {
+		it, err := c.m.KV.Get(assignKey(id))
+		if errors.Is(err, store.ErrNotFound) {
+			delete(c.all, id)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var a Assignment
+		if err := json.Unmarshal(it.Value, &a); err != nil {
+			return err
+		}
+		if a.Stop && !a.Keep {
+			c.all[id], c.revs[id] = a, it.Revision
+			return nil
+		}
+		a.Stop, a.Keep = true, false
+		raw, err := json.Marshal(a)
+		if err != nil {
+			return err
+		}
+		rev, err := c.m.KV.Put(assignKey(id), raw, it.Revision)
+		if errors.Is(err, store.ErrConflict) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		c.all[id], c.revs[id] = a, rev
+		return nil
+	}
 }
 
 // due starts the latest activation that came due, if any. Earlier missed

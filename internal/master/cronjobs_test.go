@@ -258,3 +258,109 @@ func TestCronJobWaitsForRoom(t *testing.T) {
 		t.Fatalf("deadline: %+v", last)
 	}
 }
+
+// A status report that rewrites a pruned run's assignment between the
+// controller's read and its release must not leave the instance behind:
+// the run leaves the record only once its release went through.
+func TestCronJobPruneSurvivesStatusRace(t *testing.T) {
+	l := newLab(t, node("a", 4000))
+	l.align()
+	l.behave["done"] = "done"
+	const every = "*/5 * * * *"
+	l.until(l.applyDoc(cronDoc(every, "done", "  history: 1\n", true)).ID, nil)
+	l.tick(every)
+	l.step()
+	first := l.cronState().Runs[0].Instance
+
+	// Read the controller's view, then let a heartbeat land on the old run.
+	all, revs, err := l.m.assignments()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.m.putAssignment(all[first], revs[first]); err != nil {
+		t.Fatal(err)
+	}
+	nodes, list, _ := l.m.nodeMap()
+	c := &cronCtl{m: l.m, all: all, revs: revs, nodes: nodes, list: list, now: l.now}
+	if err := c.release(first); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	all, _, _ = l.m.assignments()
+	if a := all[first]; !a.Stop || a.Keep {
+		t.Fatalf("stale release lost: stop=%v keep=%v", a.Stop, a.Keep)
+	}
+	l.step() // collect
+	if all, _, _ = l.m.assignments(); func() bool { _, ok := all[first]; return ok }() {
+		t.Error("released run not collected")
+	}
+}
+
+// A run instance no record names (its record was dropped or never saved)
+// is released and collected instead of kept forever.
+func TestCronJobSweepsOrphanRuns(t *testing.T) {
+	l := newLab(t, node("a", 4000))
+	l.align()
+	l.behave["done"] = "done"
+	const every = "*/5 * * * *"
+	l.until(l.applyDoc(cronDoc(every, "done", "", true)).ID, nil)
+	l.tick(every)
+	l.step()
+	kept := l.cronState().Runs[0].Instance
+
+	all, _, _ := l.m.assignments()
+	orphan := all[kept]
+	orphan.InstanceID = "shop-backup-orphan01"
+	if err := l.m.putAssignment(orphan, 0); err != nil {
+		t.Fatal(err)
+	}
+	l.step() // sweep releases it
+	l.step() // collect forgets it
+	all, _, _ = l.m.assignments()
+	if _, ok := all[orphan.InstanceID]; ok {
+		t.Error("orphan run instance kept")
+	}
+	if a, ok := all[kept]; !ok || !a.Keep {
+		t.Error("recorded run released")
+	}
+}
+
+// A run whose record was not saved is taken back: neither stopped midway
+// nor started a second time.
+func TestCronJobAdoptsUnrecordedRun(t *testing.T) {
+	l := newLab(t, node("a", 4000))
+	l.align()
+	l.behave["slow"] = "slow"
+	const hourly = "0 * * * *"
+	l.until(l.applyDoc(cronDoc(hourly, "slow", "", true)).ID, nil)
+	key := cronKey("shop", "backup")
+	before, err := l.m.KV.Get(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.tick(hourly)
+	run := l.cronState().Runs[0].Instance
+
+	// As if saving the record had failed after the start.
+	if _, err := l.m.KV.Put(key, before.Value, -1); err != nil {
+		t.Fatal(err)
+	}
+	l.step()
+	l.step()
+	st := l.cronState()
+	if phases(st) != RunRunning || st.Runs[0].Instance != run {
+		t.Fatalf("not adopted: %+v", st.Runs)
+	}
+	all, _, _ := l.m.assignments()
+	if a, ok := all[run]; !ok || a.Stop {
+		t.Error("unrecorded run stopped")
+	}
+	jobs := 0
+	for _, a := range all {
+		if a.Job != "" {
+			jobs++
+		}
+	}
+	if jobs != 1 {
+		t.Errorf("%d job instances, want 1", jobs)
+	}
+}
