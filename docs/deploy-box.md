@@ -240,7 +240,7 @@ spec:
 - **Placement.** Each run is placed like a Workload instance, by its CPU and memory requests. If no node fits yet, the master retries every round until `startingDeadline`. The reason shows in the NEXT column of `kt get cronjobs`.
 - **Overlap.** `Forbid` skips a new run while the previous one is still running, `Allow` runs both, and `Replace` stops the old one.
 - **Time limit.** A run that exceeds `activeDeadline` is stopped and recorded as `Failed`. There are no retries; the next run follows the schedule.
-- **History and logs.** Finished runs stay recorded, with their logs, until they exceed `history` per outcome (succeeded, failed). See them with `kt get cronjobs`, `kt get instances --box notes`, and `kt logs wk cleanup` or `kt logs ins ID`.
+- **History and logs.** Finished runs stay recorded, with their logs, until they exceed `history` per outcome (succeeded, failed). See them with `kt get cronjobs`, `kt get instances --box notes`, and `kt logs wk cleanup` or `kt logs ins ID`. A finished run shows its outcome as its phase, `Succeeded` or `Failed`. Remove one early with `kt delete instance ID`.
 - **Changes.** Changing a CronJob with `kt apply` applies to the next run; a run in progress is left to finish. A Workload rollout does not touch CronJob runs. Removing a CronJob from the Box stops its runs and deletes its history.
 - **Limits.** `job` is a Workload spec without `replicas`, `volumes`, `readiness`, `init`, `scaling`, `rollout`, and `progressDeadline`. Volumes are not supported yet because a volume may only have one writer. A CronJob must not have the same name as a Workload in the same Box. Runs use the Box network, so they can reach `WORKLOAD.BOX`.
 
@@ -411,7 +411,7 @@ kt rollback box notes --wait          # ✅ return every member to the last succ
 kt delete box notes                   # delete Workloads/Services/Ingresses; Volumes remain
 ```
 
-`kt rollout restart` sets the workload's `restartedAt` to the current time as a new revision, so the usual rollout rules apply (`maxSurge`, `maxUnavailable`, readiness, progress deadline, restore on failure). A later apply of a manifest without `restartedAt` keeps the value, so it does not restart the workload again. `kt delete instance` records no revision: it marks the instance for replacement and converges the Box, which places a new instance and stops the old one once the new one is ready (an instance with volumes is stopped first). For a CronJob run it only stops the run. Both commands need the operator role or a deployer identity for that Box.
+`kt rollout restart` sets the workload's `restartedAt` to the current time as a new revision, so the usual rollout rules apply (`maxSurge`, `maxUnavailable`, readiness, progress deadline, restore on failure). A later apply of a manifest without `restartedAt` keeps the value, so it does not restart the workload again. `kt delete instance` records no revision: it marks the instance for replacement and converges the Box, which places a new instance and stops the old one once the new one is ready (an instance with volumes is stopped first). For a CronJob run it only stops the run; a finished run is removed, along with its entry in the history. Both commands need the operator role or a deployer identity for that Box.
 
 To delete data, delete the volume explicitly: `kt volume delete notes-data`.
 

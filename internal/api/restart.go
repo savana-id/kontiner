@@ -42,7 +42,8 @@ func (s *Server) restartWorkload(w http.ResponseWriter, r *http.Request, id Iden
 }
 
 // replaceInstance serves DELETE /api/v1/instances/{id}: the instance is
-// replaced like in a rolling update (a CronJob run is just stopped). With an
+// replaced like in a rolling update (a CronJob run is just stopped, a
+// finished one removed from the history). With an
 // operation already in progress for the Box, the response names none: that
 // operation does the replacement.
 func (s *Server) replaceInstance(w http.ResponseWriter, r *http.Request, id Identity) {

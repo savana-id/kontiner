@@ -88,12 +88,12 @@ func runDeleteInstance(args []string, stdout, stderr io.Writer) int {
 		return apiExit(err, stderr)
 	}
 	if res.OperationID == "" {
-		// A CronJob run (stopped), or another operation of the Box does
+		// A CronJob run (stopped, or removed if finished), or another operation of the Box does
 		// the replacement.
 		if *output == "json" {
 			printJSON(stdout, res.Result)
 		} else {
-			fmt.Fprintf(stdout, "instance %s: stopping; any replacement is placed by the operation in progress\n", id)
+			fmt.Fprintf(stdout, "instance %s: stopping (a finished CronJob run is removed); any replacement is placed by the operation in progress\n", id)
 		}
 		return deploy.ExitSucceeded
 	}

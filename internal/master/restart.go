@@ -53,8 +53,8 @@ var ErrNotReplaceable = errors.New("master: instance is already stopping")
 // like in a rolling update: the instance is marked for replacement and the
 // Box's desired revision is applied again, which places and readies a new
 // instance before it stops this one (an instance with volumes is stopped
-// first: single writer). A CronJob run is just stopped. If another
-// operation is in progress for the Box, it does the replacement.
+// first: single writer). A CronJob run is just stopped, and a finished one
+// is removed from the CronJob's history. If another operation is in progress for the Box, it does the replacement.
 func (m *Master) ReplaceInstance(id, idempotencyKey, caller string) (ApplyResult, error) {
 	for attempt := 0; ; attempt++ {
 		all, revs, err := m.assignments()
@@ -64,6 +64,9 @@ func (m *Master) ReplaceInstance(id, idempotencyKey, caller string) (ApplyResult
 		a, ok := all[id]
 		if !ok {
 			return ApplyResult{}, fmt.Errorf("instance %s: %w", id, store.ErrNotFound)
+		}
+		if a.Job != "" && a.Stop && a.Keep {
+			return ApplyResult{}, m.forgetRun(a)
 		}
 		if a.Stop {
 			return ApplyResult{}, fmt.Errorf("%w: %s", ErrNotReplaceable, id)

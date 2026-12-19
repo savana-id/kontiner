@@ -293,12 +293,17 @@ func (m *Master) ListInstances() ([]InstanceSummary, error) {
 	if err != nil {
 		return nil, err
 	}
+	finished, err := m.finishedRuns()
+	if err != nil {
+		return nil, err
+	}
 	out := make([]InstanceSummary, 0, len(s.all))
 	for _, a := range s.all {
 		is := InstanceSummary{ID: a.InstanceID, Box: a.Box, Workload: a.Workload, Revision: a.RevisionNum, Node: a.Node,
 			Phase: "Assigned", Ready: ready(a, s.nodes), Stopping: a.Stop && !a.Keep, CreatedAt: a.CreatedAt}
 		if st := trusted(a, s.nodes); st != nil {
-			is.Phase, is.IP = string(st.Phase), st.IP
+			is.Phase, _ = shownPhase(a, st, finished)
+			is.IP = st.IP
 		}
 		out = append(out, is)
 	}

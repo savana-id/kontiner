@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/savana-id/kontiner/internal/cron"
+	"github.com/savana-id/kontiner/internal/instance"
 	"github.com/savana-id/kontiner/internal/operation"
 )
 
@@ -362,5 +363,103 @@ func TestCronJobAdoptsUnrecordedRun(t *testing.T) {
 	}
 	if jobs != 1 {
 		t.Errorf("%d job instances, want 1", jobs)
+	}
+}
+
+// Instances of finished runs show the run's outcome, also after their
+// worker restarted and reported them Failed.
+func TestCronJobInstancePhase(t *testing.T) {
+	l := newLab(t, node("a", 4000))
+	l.align()
+	l.behave["done"] = "done"
+	const every = "*/5 * * * *"
+	l.until(l.applyDoc(cronDoc(every, "done", "", true)).ID, nil)
+	l.tick(every)
+	id := l.cronState().Runs[0].Instance
+	check := func(when, phase, reason string) {
+		t.Helper()
+		ins, err := l.m.ListInstances()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, in := range ins {
+			if in.ID == id && in.Phase != phase {
+				t.Errorf("%s: listed %s, want %s", when, in.Phase, phase)
+			}
+		}
+		bs, err := l.m.GetBoxStatus("shop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, in := range bs.Instances {
+			if in.ID == id {
+				found = true
+				if in.Phase != phase || in.Reason != reason {
+					t.Errorf("%s: box shows %s %q, want %s %q", when, in.Phase, in.Reason, phase, reason)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: run not in the box", when)
+		}
+	}
+	report := func(exit *instance.ExitStatus, reason string) {
+		t.Helper()
+		all, revs, _ := l.m.assignments()
+		a := all[id]
+		s := *a.Status
+		s.Phase, s.Exit, s.Reason = instance.PhaseFailed, exit, reason
+		a.Status = &s
+		if err := l.m.putAssignment(a, revs[id]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(&instance.ExitStatus{Exited: true}, "exited with code 0")
+	check("exit not recorded yet", RunSucceeded, "")
+	if err := l.m.Reconcile(l.now); err != nil {
+		t.Fatal(err)
+	}
+	report(nil, "agent restarted; instance cleaned up")
+	check("after a worker restart", RunSucceeded, "")
+
+	// A run that did fail keeps its own reason.
+	it, _ := l.m.KV.Get(cronKey("shop", "backup"))
+	raw := strings.Replace(string(it.Value), `"phase":"Succeeded"`, `"phase":"Failed","reason":"exited with code 6"`, 1)
+	if _, err := l.m.KV.Put(cronKey("shop", "backup"), []byte(raw), it.Revision); err != nil {
+		t.Fatal(err)
+	}
+	check("failed run", RunFailed, "exited with code 6")
+}
+
+// Deleting a finished run removes it from the history; the others stay.
+func TestCronJobDeleteFinishedRun(t *testing.T) {
+	l := newLab(t, node("a", 4000))
+	l.align()
+	l.behave["done"] = "done"
+	const every = "*/5 * * * *"
+	l.until(l.applyDoc(cronDoc(every, "done", "", true)).ID, nil)
+	for i := 0; i < 2; i++ {
+		l.tick(every)
+		l.step()
+	}
+	runs := l.cronState().Runs
+	if len(runs) != 2 {
+		t.Fatalf("runs: %+v", runs)
+	}
+	if _, err := l.m.ReplaceInstance(runs[0].Instance, "", "ops/ci"); err != nil {
+		t.Fatal(err)
+	}
+	l.step()
+	l.step()
+	if st := l.cronState(); len(st.Runs) != 1 || st.Runs[0].Instance != runs[1].Instance {
+		t.Errorf("history: %+v", st.Runs)
+	}
+	all, _, _ := l.m.assignments()
+	if _, ok := all[runs[0].Instance]; ok {
+		t.Error("deleted run's instance kept")
+	}
+	if _, ok := all[runs[1].Instance]; !ok {
+		t.Error("other run's instance gone")
 	}
 }
