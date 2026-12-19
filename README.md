@@ -4,7 +4,7 @@
 containers on your own servers, from a single host to a small cluster, with one
 static binary (`kt`) and no Kubernetes.
 
-Latest release: [**v0.1.13**](https://github.com/savana-id/kontiner/releases/tag/v0.1.13)
+Latest release: [**v0.1.29**](https://github.com/savana-id/kontiner/releases/tag/v0.1.29)
 
 - **Isolated tenants.** Each application lives in a *Box*. A Box is a network
   boundary: instances only reach instances of their own Box, and internal DNS
@@ -14,12 +14,20 @@ Latest release: [**v0.1.13**](https://github.com/savana-id/kontiner/releases/tag
   team's CI can deploy only its own application.
 - **Safe rollouts.** Every apply is a versioned Box revision with readiness
   checks, surge/unavailable limits, automatic restore on failure, and one-command
-  rollback.
+  rollback. [`kt rollout restart`](docs/deploy-box.md#6-restart-rollback-and-delete)
+  and `kt delete instance` replace instances with the same rolling rules.
+- **Configs and Secrets.** [Configs](docs/deploy-box.md#configs-editable-config-outside-the-manifest)
+  edited outside the manifest, Secrets as files or as environment variables
+  ([`secretEnvFrom`](docs/deploy-box.md#secrets-as-environment-variables)),
+  optionally synced from Vault (`ExternalSecret`, `ExternalConfig`). Changing a
+  Config or Secret rolls out the workloads that use it.
 - **Stateful workloads.** Named Btrfs volumes with a single writer, fencing, and
   proof of stop before another node takes over.
 - **Batteries included.** Internal DNS, NodePort Services, Traefik Ingress with
-  TLS, CronJobs, a private registry, [pulls from private registries](docs/private-registry.md) (ghcr.io, Docker Hub) with `imagePullSecrets`, [`kt logs`/`kt exec -it`](docs/deploy-box.md#5-debug-an-instance), Prometheus/Loki/Grafana
-  with `kt setup monitoring`, and a GitHub Action for deploys.
+  TLS, CronJobs, a private registry, [pulls from private registries](docs/private-registry.md) (ghcr.io, Docker Hub) with `imagePullSecrets`, [`kt logs`/`kt exec -it`/`kt port-forward`](docs/deploy-box.md#5-debug-an-instance), Prometheus/Loki/Grafana
+  with `kt setup monitoring` and [dashboards](docs/observability.md) for every Box, workload, and instance, and a GitHub Action for deploys.
+- **Extensible.** [Plugins](plugins/README.md) add their own [kinds](docs/plugin-kinds.md)
+  of Box member, and the [Go SDK](docs/sdk.md) drives the API from your own tools.
 - **Works across subnets.** Workers on the same LAN are routed directly;
   workers behind a router are joined with IP-in-IP.
 
@@ -222,12 +230,17 @@ Ready-made example manifests are in [`scripts/samples/`](scripts/samples), inclu
 | `services` | `service`, `svc` |
 | `ingresses` | `ingress`, `ing` |
 | `volumes` | `volume`, `vol` |
-| `instances` | `instance`, `inst` |
+| `cronjobs` | `cronjob`, `cj`, `cron` |
+| `instances` | `instance`, `inst`, `ins` |
 | `operations` | `operation`, `op`, `ops` |
-| `external-secrets` | `external-secret`, `externalsecret`, `externalsecrets`, `es` |
+| `configs` | `config`, `cfg` |
 | `secrets` | `secret` |
+| `external-secrets` | `external-secret`, `externalsecret`, `externalsecrets`, `es` |
+| `plugins` | `plugin` |
+| `kinds` | `kind`, `crd`, `crds` |
+| `objects` | `object`, `obj` |
 
-Examples: `kt get box`, `kt get svc --output json`, `kt describe bx shop`, `kt delete bx shop`. A deployer (CI) identity only sees resources of the Boxes it is allowed to use.
+Examples: `kt get box`, `kt get svc --output json`, `kt describe bx shop`, `kt delete bx shop`. A kind added by a plugin works too: `kt get kinds` lists them. A deployer (CI) identity only sees resources of the Boxes it is allowed to use.
 
 Give a NAME to see one object (an ID for instances and operations), and
 `-o`/`--output` to choose `text`, `json`, or `yaml`. `kt describe KIND NAME`
@@ -274,7 +287,7 @@ kt version
 A specific version (for scripts and CI), with the installer from the same release:
 
 ```sh
-curl -fsSL https://github.com/savana-id/kontiner/releases/download/v0.1.13/install.sh | sh -s -- --version v0.1.13
+curl -fsSL https://github.com/savana-id/kontiner/releases/download/v0.1.29/install.sh | sh -s -- --version v0.1.29
 ```
 
 - The binary goes into `~/.local/bin` by default. Change it with `--bin-dir DIR`.
@@ -379,9 +392,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - id: deploy
-        uses: savana-id/kontiner@v0.1.13
+        uses: savana-id/kontiner@v0.1.29
         with:
-          kontiner-version: v0.1.13
+          kontiner-version: v0.1.29
           manifest: deploy/box.yaml
           server: ${{ secrets.KONTINER_SERVER }}
           ca-cert: ${{ secrets.KONTINER_CA_CERT }}
@@ -392,18 +405,18 @@ jobs:
         run: echo "Box ${{ steps.deploy.outputs.box }}: ${{ steps.deploy.outputs.status }} (${{ steps.deploy.outputs.operation-id }})"
 ```
 
-`savana-id/kontiner@v0.1.13` is the action at the repo root, the same one as on
+`savana-id/kontiner@v0.1.29` is the action at the repo root, the same one as on
 the Marketplace; releases before `v0.1.2` only have the path
 `savana-id/kontiner/actions/kontiner-deploy@<tag>`. The `@v1` tag works only
 after it has been promoted (`promote-action.yml`). For an action version that
-never changes, pin a commit SHA: `savana-id/kontiner@<sha40> # v0.1.13`.
+never changes, pin a commit SHA: `savana-id/kontiner@<sha40> # v0.1.29`.
 
 ### Inputs
 
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
 | `manifest` | yes | | Path to the Box manifest, relative to the workspace |
-| `kontiner-version` | yes | | The `kt` release to run, for example `v0.1.13`. `latest` is rejected so deploys are reproducible. Must be compatible with the master's version. |
+| `kontiner-version` | yes | | The `kt` release to run, for example `v0.1.29`. `latest` is rejected so deploys are reproducible. Must be compatible with the master's version. |
 | `server` | yes, unless `context` is used | | `https://` URL of the Kontiner API |
 | `ca-cert` | with `server` | | PEM of the cluster CA |
 | `client-cert` | with `server` | | PEM of the deployer certificate |
@@ -442,5 +455,5 @@ Run `make test` for the Go tests, `make test-race` for the race detector, and
 TEST_FLAGS=-v` to test a single package.
 
 `make test-install` and `make test-action` run local integration tests.
-`make dist TAG=v0.1.13` builds Linux amd64/arm64 binaries and `SHA256SUMS` in
-`dist/v0.1.13/`. `make clean` removes local binaries from `bin/`.
+`make dist TAG=v0.1.29` builds Linux amd64/arm64 binaries and `SHA256SUMS` in
+`dist/v0.1.29/`. `make clean` removes local binaries from `bin/`.
