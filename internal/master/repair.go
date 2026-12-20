@@ -14,11 +14,18 @@ import (
 	"github.com/savana-id/kontiner/internal/store"
 )
 
-// RepairBackoff is how long after a Box's latest operation ended the
-// controller waits before it repairs the Box on its own: a deployer or
-// operator acting on it right then goes first, and a Box whose replacements
-// keep failing is not re-applied in a tight loop.
-var RepairBackoff = 2 * time.Minute
+// RepairBackoff caps the wait before a repair, and is the whole wait after an
+// operation that did not succeed: its deployer or operator goes first.
+//
+// The first failure after a successful operation is repaired at once. Each
+// further repair in a row waits twice as long, from RepairDelay up to
+// RepairBackoff, so a Box whose replacements keep failing is not re-applied
+// in a tight loop. RepairReset without a repair ends the row.
+var (
+	RepairDelay   = 10 * time.Second
+	RepairBackoff = 2 * time.Minute
+	RepairReset   = 10 * time.Minute
+)
 
 // RepairCaller is who the repair operations are recorded as.
 const RepairCaller = "kontiner:controller/repair"
@@ -32,7 +39,7 @@ const RepairCaller = "kontiner:controller/repair"
 // a proven revision by replacing its failed instances (see converge). A Box
 // whose desired revision never succeeded is left to its deployer. Each set
 // of failed instances is repaired at most once (the idempotency key names
-// it), and not within RepairBackoff of the Box's latest operation.
+// it), and not before repairWait has passed since the Box's latest operation.
 func (m *Master) repairBoxes(now time.Time) error {
 	all, _, err := m.assignments()
 	if err != nil {
@@ -58,11 +65,9 @@ func (m *Master) repairBoxes(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	latest := map[string]operation.Operation{}
+	history := map[string][]operation.Operation{}
 	for _, op := range ops {
-		if l, ok := latest[op.Target]; !ok || op.CreatedAt.After(l.CreatedAt) {
-			latest[op.Target] = op
-		}
+		history[op.Target] = append(history[op.Target], op)
 	}
 	boxes := make([]string, 0, len(failed))
 	for b := range failed {
@@ -71,14 +76,39 @@ func (m *Master) repairBoxes(now time.Time) error {
 	sort.Strings(boxes)
 	var errs []error
 	for _, box := range boxes {
-		if op, ok := latest[boxTarget(box)]; ok && (!op.Phase.Terminal() || now.Sub(op.UpdatedAt) < RepairBackoff) {
-			continue
+		if h := history[boxTarget(box)]; len(h) > 0 {
+			sort.Slice(h, func(i, j int) bool { return h[i].CreatedAt.After(h[j].CreatedAt) })
+			if !h[0].Phase.Terminal() || now.Sub(h[0].UpdatedAt) < repairWait(h) {
+				continue
+			}
 		}
 		if err := m.repairBox(box, failed[box]); err != nil {
 			errs = append(errs, fmt.Errorf("repair box %s: %w", box, err))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// repairWait is how long after the latest of a Box's operations (newest
+// first, not empty) ended its next repair may start.
+func repairWait(ops []operation.Operation) time.Duration {
+	if ops[0].Phase != operation.Succeeded {
+		return RepairBackoff
+	}
+	wait, next := time.Duration(0), time.Time{} // next: when the repair after op started
+	for _, op := range ops {
+		if op.Caller == AutoscalerCaller {
+			continue // scaling says nothing about whether the repairs helped
+		}
+		if op.Caller != RepairCaller || !next.IsZero() && next.Sub(op.UpdatedAt) >= RepairReset {
+			break
+		}
+		if wait = max(2*wait, RepairDelay); wait >= RepairBackoff {
+			return RepairBackoff
+		}
+		next = op.CreatedAt
+	}
+	return wait
 }
 
 func (m *Master) repairBox(box string, failed []Assignment) error {
