@@ -52,32 +52,7 @@ This page is also the entry point to the documentation. The operator guide is in
 
 ## Control plane dan data plane
 
-```mermaid
-flowchart LR
-    CLI[kt CLI] --> API
-    subgraph Master["Master · control plane"]
-        API[API dan autentikasi]
-        C[Scheduler dan controller]
-        E[(etcd)]
-        API <--> E
-        C <--> E
-    end
-    subgraph Workers["Worker · data plane"]
-        A["Worker A · agent, runc, Btrfs"]
-        B["Worker B · agent, runc, Btrfs"]
-        N[Traefik pada master-worker-node]
-        N --> A
-        N --> B
-        A <-->|Snapshot volume| B
-    end
-    A <-->|Assignment dan status| API
-    B <-->|Assignment dan status| API
-    API -->|Versi konfigurasi rute| N
-    U[Klien publik dan privat] --> N
-    ESO[External Secret Operator Vault] -->|Sinkronisasi Secret| API
-    ESO -->|Baca KV v2| V[Vault opsional]
-    A & B --> R[OCI registry]
-```
+![Kontiner control plane and data plane: you or CI use the kt CLI or GitHub Action against the API server (HTTPS with mTLS). The control plane on the master host holds etcd, the controllers (rollout, cron, repair, autoscale, volume move), the scheduler, and the versioned Ingress routes for Traefik. The data plane has master-worker-node with the system Boxes (monitoring, the Vault External Secret Operator, Traefik) and workers A and B with application Boxes. Every agent receives assignments and reports status over mTLS, runs instances with runc on Btrfs, and pulls images from an OCI registry. End users reach applications through Traefik over HTTPS. Volumes move between workers by stopping the instance, sending the Btrfs snapshot, and starting it on the destination. The operator reads secrets from an optional Vault (KV v2).](docs/images/design-architecture.svg)
 
 | Komponen | Tanggung jawab |
 | --- | --- |
