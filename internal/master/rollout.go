@@ -360,6 +360,9 @@ func (m *Master) reconcileOp(op operation.Operation, now time.Time) error {
 	return nil
 }
 
+// transientRetries is how often ReconcileBox starts over at once.
+const transientRetries = 5
+
 // transient errors mean another writer moved first: retry soon.
 func transient(err error) bool {
 	return errors.Is(err, operation.ErrPhaseChanged) || errors.Is(err, store.ErrConflict)
@@ -408,10 +411,19 @@ func (m *Master) ReconcileBox(box string, now time.Time) (more bool, err error) 
 	if err := m.collect(); err != nil {
 		return true, err
 	}
-	if err := m.reconcileOp(op, now); err != nil {
-		if transient(err) {
-			return true, nil
+	err = m.reconcileOp(op, now)
+	for i := 0; i < transientRetries && transient(err); i++ {
+		// Usually a status report of the same instances: read again and go on
+		// now, not after the controller's interval.
+		if op, err = m.Operations.Get(op.ID); err != nil || op.Phase.Terminal() {
+			break
 		}
+		err = m.reconcileOp(op, now)
+	}
+	if transient(err) {
+		return true, nil
+	}
+	if err != nil {
 		return true, fmt.Errorf("operation %s: %w", op.ID, err)
 	}
 	if op, err = m.Operations.Get(op.ID); err != nil {

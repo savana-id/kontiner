@@ -144,6 +144,7 @@ func (s *Syncer) Run(ctx context.Context) error {
 	last := "\x00" // log the first round, success or not
 	for {
 		msg := ""
+		synced := time.Now()
 		if err := s.Sync(ctx); err != nil {
 			msg = err.Error()
 		}
@@ -163,10 +164,12 @@ func (s *Syncer) Run(ctx context.Context) error {
 		case <-remote:
 		case <-local:
 		}
-		select { // let the rest of a burst arrive
-		case <-ctx.Done():
-			return nil
-		case <-time.After(minSyncGap):
+		if wait := minSyncGap - time.Since(synced); wait > 0 { // let the rest of a burst arrive
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(wait):
+			}
 		}
 	}
 }

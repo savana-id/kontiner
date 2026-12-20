@@ -59,6 +59,9 @@ const (
 	DefaultStopGrace = 10 * time.Second
 	DefaultPids      = 4096
 	killWait         = 10 * time.Second
+	// firstProbeWait separates the first two readiness probes; each later
+	// wait is half as long again, up to Config.ProbeInterval.
+	firstProbeWait = 50 * time.Millisecond
 )
 
 // Config wires an Executor.
@@ -75,7 +78,8 @@ type Config struct {
 	// without a user namespace.
 	UserNS    *runtime.IDMap
 	StopGrace time.Duration
-	// ProbeInterval is the readiness probe period (default 1s).
+	// ProbeInterval is the longest wait between readiness probes (default
+	// 1s); a starting instance is probed more often.
 	ProbeInterval time.Duration
 	// Probe defaults to an HTTP GET from inside the container's network
 	// namespace.
@@ -927,18 +931,18 @@ func (e *Executor) readiness(ctx context.Context, in *inst) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(20 * time.Millisecond):
 		}
 	}
 	if p := in.a.Spec.Readiness; p != nil {
 		get := instance.HTTPGet{Port: p.Port, Path: p.Path}
-		t := time.NewTicker(e.cfg.ProbeInterval)
-		defer t.Stop()
-		for e.cfg.Probe(ctx, pid, get) != nil {
+		// Most processes listen within a fraction of a second: probe often at
+		// first, then settle at ProbeInterval.
+		for wait := min(firstProbeWait, e.cfg.ProbeInterval); e.cfg.Probe(ctx, pid, get) != nil; wait = min(wait*3/2, e.cfg.ProbeInterval) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-t.C:
+			case <-time.After(wait):
 			}
 		}
 	}

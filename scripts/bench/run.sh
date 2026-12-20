@@ -12,6 +12,7 @@ orchs=("$@"); [[ $# -gt 0 ]] || orchs=(kt swarm k3s)
 : "${IMAGE:=docker.io/nginxinc/nginx-unprivileged@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0}"
 mkdir -p "$out"
 
+down() { incus stop --timeout 60 "ktbench-$1" || incus stop --force "ktbench-$1"; }
 up() {
 	local vm=ktbench-$1
 	incus start "$vm"
@@ -21,19 +22,19 @@ up() {
 }
 bench() { incus exec "ktbench-$1" -- timeout 900 python3 /root/bench.py "$1" "$IMAGE" "$2" "$3" > "$out/$1-$2.json"; }
 
-for o in "${orchs[@]}"; do incus stop "ktbench-$o" 2>/dev/null || true; done
+for o in "${orchs[@]}"; do incus stop --timeout 60 "ktbench-$o" 2>/dev/null || true; done
 for o in "${orchs[@]}"; do
 	[[ ${HEAL_ONLY:-} != 1 ]] || break
 	up "$o"
 	bench "$o" speed 3 || echo "$o speed FAILED" >&2
-	incus stop "ktbench-$o"
+	down "$o"
 done
 heal() {
 	local o
 	for o in "$@"; do
 		up "$o"
 		bench "$o" heal 2 || echo "$o heal FAILED" >&2
-		incus stop "ktbench-$o"
+		down "$o"
 	done
 }
 [[ ${SPEED_ONLY:-} != 1 ]] || exit 0

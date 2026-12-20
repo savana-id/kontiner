@@ -2,10 +2,12 @@ package master
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/savana-id/kontiner/internal/operation"
+	"github.com/savana-id/kontiner/internal/store"
 )
 
 // A worker waiting for changes is woken by new work and by a phase change,
@@ -78,4 +80,34 @@ func TestReconcileBoxRepairs(t *testing.T) {
 		}
 	}
 	t.Error("no repair operation")
+}
+
+// conflictKV refuses the first writes to assignments, as if a status report
+// had moved each one first.
+type conflictKV struct {
+	store.KV
+	left int
+}
+
+func (c *conflictKV) Put(key string, value []byte, rev int64) (int64, error) {
+	if strings.HasPrefix(key, "assign/") && c.left > 0 {
+		c.left--
+		return 0, store.ErrConflict
+	}
+	return c.KV.Put(key, value, rev)
+}
+
+// A write that loses to a status report is retried in the same pass, not
+// after the controller's interval.
+func TestReconcileBoxRetriesConflicts(t *testing.T) {
+	l := newLab(t, node("a", 4000))
+	l.apply("1", 1)
+	kv := &conflictKV{KV: l.m.KV, left: 2}
+	l.m.KV = kv
+	if _, err := l.m.ReconcileBox("shop", l.now); err != nil {
+		t.Fatal(err)
+	}
+	if kv.left != 0 || len(l.ids()) != 1 {
+		t.Errorf("after one pass: %d conflicts left, instances %v", kv.left, l.ids())
+	}
 }

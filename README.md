@@ -33,6 +33,36 @@ Latest release: [**v0.1.29**](https://github.com/savana-id/kontiner/releases/tag
 
 See the [design](DESIGN.md), the [operator guide](docs/README.md), and the [task list](tasks.md).
 
+## Benchmark
+
+Kontiner against Docker Swarm and k3s on one node, 20 December 2026. The best
+value in each row is bold.
+
+| | Kontiner | Docker Swarm | k3s |
+|---|---|---|---|
+| Deploy 1 replica | **0.48 s** | 1.56 s | 2.23 s |
+| Scale 1 to 10 | **1.65 s** | 2.47 s | 2.38 s |
+| Rolling update of 10 | **7.11 s** | 18.8 s | 10.2 s |
+| Delete 10 | **0.20 s** | 3.24 s | 0.23 s |
+| Recover from a crash right after a deploy | **1.09 s** | 1.99 s | 1.61 s |
+| Recover from a crash after 2 quiet minutes | **1.13 s** | 1.76 s | 1.65 s |
+| HTTP requests/s, kept-open connections | 20,937 | 14,676 | **27,579** |
+| HTTP requests/s, new connection each time | 6,227 | 4,664 | **9,170** |
+| Orchestrator memory, no containers | **74.4 MiB** | 154 MiB | 666 MiB |
+| Orchestrator CPU, no containers (% of a core) | 2.00% | **0.50%** | 4.70% |
+
+Each ran in its own identical VM (4 vCPU, 3 GiB) with the same nginx image; the
+speed tests ran one VM at a time. Values are medians of three runs; crash recovery is two runs, the
+new-connection test and the memory and CPU figures are one. Kontiner is built
+from source with changes newer than the latest release. It checks a starting
+container more often than the once a second set for the others, which explains
+much of its lead in rollouts.
+
+This is a single node on a laptop, so it says nothing about larger clusters.
+Under sustained new connections Kontiner's NodePort proxy filled the VM's
+connection-tracking table and throughput collapsed; Swarm and k3s kept going.
+[Method, caveats, and how to run it](scripts/bench/README.md).
+
 ## Quick start
 
 Three steps: the master, a worker node, then the CLI on your own machine. Every
