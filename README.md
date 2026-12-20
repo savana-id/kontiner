@@ -38,18 +38,18 @@ See the [design](DESIGN.md), the [operator guide](docs/README.md), and the [task
 Kontiner against Docker Swarm and k3s on one node, 20 December 2026. The best
 value in each row is bold.
 
-| | Kontiner | Docker Swarm | k3s |
-|---|---|---|---|
-| Deploy 1 replica | **0.49 s** | 1.57 s | 2.26 s |
-| Scale 1 to 10 | **2.09 s** | 2.67 s | 2.33 s |
-| Rolling update of 10 | **7.18 s** | 19.2 s | 10.2 s |
-| Delete 10 | **0.21 s** | 3.32 s | 0.30 s |
-| Recover from a crash right after a deploy | **1.14 s** | 2.00 s | 1.46 s |
-| Recover from a crash after 2 quiet minutes | **1.09 s** | 1.77 s | 1.66 s |
-| HTTP requests/s, kept-open connections | 18,885 | 12,718 | **29,062** |
-| HTTP requests/s, new connection each time | 5,505 | 4,072 | **9,226** |
-| Orchestrator memory, no containers | **101 MiB** | 160 MiB | 677 MiB |
-| Orchestrator CPU, no containers (% of a core) | 2.30% | **0.70%** | 5.00% |
+| | Kontiner | Kontiner, kernel mode | Docker Swarm | k3s |
+|---|---|---|---|---|
+| Deploy 1 replica | **0.48 s** | 0.49 s | 1.56 s | 2.23 s |
+| Scale 1 to 10 | **1.55 s** | 1.74 s | 2.43 s | 2.31 s |
+| Rolling update of 10 | **7.19 s** | 7.29 s | 18.8 s | 10.2 s |
+| Delete 10 | **0.20 s** | 0.22 s | 3.26 s | 0.30 s |
+| Recover from a crash right after a deploy | **1.14 s** | not run | 2.00 s | 1.46 s |
+| Recover from a crash after 2 quiet minutes | **1.09 s** | not run | 1.77 s | 1.66 s |
+| HTTP requests/s, kept-open connections | 20,223 | **29,357** | 19,308 | 28,616 |
+| HTTP requests/s, new connection each time | 6,440 | 8,971 | 6,313 | **9,067** |
+| Orchestrator memory, no containers | 136 MiB | **132 MiB** | 162 MiB | 685 MiB |
+| Orchestrator CPU, no containers (% of a core) | 2.10% | 2.50% | **0.80%** | 4.90% |
 
 Each ran in its own identical VM (4 vCPU, 3 GiB) with the same nginx image; the
 speed tests ran one VM at a time. Values are medians of three runs; crash
@@ -57,6 +57,10 @@ recovery is two runs, memory and CPU are one. Kontiner is built from source with
 changes newer than the latest release. It checks a starting container more often
 than the once a second set for the others, which explains much of its lead in
 rollouts.
+
+[Kernel mode](docs/networking.md#faster-nodeports-kernel-mode) is off by default
+because it changes how ufw applies to NodePorts. With it, web traffic is level
+with k3s: the gap is smaller than the spread between runs.
 
 This is a single node on a laptop, so it says nothing about larger clusters.
 [Method, caveats, and how to run it](scripts/bench/README.md).
