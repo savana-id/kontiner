@@ -369,6 +369,15 @@ func ensureTunnel(ctx context.Context, r Runner) error {
 	return nil
 }
 
+// hardwareAddr is the MAC address of the instance at ip. It follows from
+// the address because addresses are reused: with a random one, the host and
+// the other instances would keep sending to the MAC of the instance that had
+// the address before, for seconds, until they ask again.
+func hardwareAddr(ip netip.Addr) string {
+	a := ip.As4()
+	return fmt.Sprintf("0a:58:%02x:%02x:%02x:%02x", a[0], a[1], a[2], a[3])
+}
+
 // Attach is run by the runc createRuntime hook, in the host's namespaces,
 // once the container's network namespace exists and before its process
 // starts: it links the namespace of pid to the bridge with a veth pair and
@@ -378,7 +387,7 @@ func Attach(ctx context.Context, r Runner, pid int, hostVeth string, ip netip.Pr
 	peer := "kp" + strings.TrimPrefix(hostVeth, "kv")
 	ns := fmt.Sprintf("--net=/proc/%d/ns/net", pid)
 	steps := [][]string{
-		{"ip", "link", "add", hostVeth, "type", "veth", "peer", "name", peer},
+		{"ip", "link", "add", hostVeth, "type", "veth", "peer", "name", peer, "address", hardwareAddr(ip.Addr())},
 		{"ip", "link", "set", hostVeth, "master", Bridge, "up"},
 		{"ip", "link", "set", peer, "netns", fmt.Sprint(pid)},
 		{"nsenter", ns, "ip", "link", "set", peer, "name", "eth0"},
