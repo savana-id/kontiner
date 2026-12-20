@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="660" viewBox="0 0 1100 660" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2937"/></marker></defs>
+<rect width="1100" height="660" fill="#ffffff"/>
+<rect x="20" y="20" width="510" height="540" rx="30" fill="#e8f1ef" stroke="none" stroke-width="1.5"/>
+<text x="45" y="545" font-size="18" font-weight="600" fill="#1f2937" text-anchor="start">master-worker-node</text>
+<rect x="125" y="45" width="300" height="200" rx="22" fill="#ffffff" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="145" y="69" font-size="11.5" font-weight="600" fill="#134e4a" text-anchor="start">Box shop</text>
+<rect x="195" y="79" width="160" height="62" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5"/>
+<text x="275" y="105" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle">shop-cache</text>
+<text x="275" y="123" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle">one container (runc)</text>
+<rect x="145" y="155" width="260" height="80" rx="4" fill="#f1f5f9" stroke="none" stroke-width="1.5"/>
+<text x="155" y="173" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">instance netns</text>
+<rect x="200.0" y="185" width="150" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="275" y="200" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">eth0</text>
+<text x="275" y="213" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">10.88.0.6/24</text>
+<rect x="50" y="258" width="465" height="262" rx="6" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="62" y="277" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">host netns</text>
+<rect x="190.0" y="285" width="170" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="275" y="300" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">kv…</text>
+<text x="275" y="313" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">veth, host end</text>
+<polyline points="275,219 275,285" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<rect x="190.0" y="340" width="170" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="275" y="355" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">kontiner0</text>
+<text x="275" y="368" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">bridge · 10.88.0.1/24</text>
+<polyline points="275,319 275,340" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<rect x="190.0" y="400" width="170" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="275" y="415" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">tunl0</text>
+<text x="275" y="428" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">IP-in-IP · mtu 1480</text>
+<polyline points="275,374 275,400" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<rect x="190.0" y="460" width="170" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="275" y="475" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">eth0</text>
+<text x="275" y="488" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">192.168.1.10</text>
+<polyline points="275,434 275,460" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<text x="370" y="395" font-size="10" font-weight="400" fill="#4b5563" text-anchor="start">route</text>
+<text x="370" y="409" font-size="10" font-weight="400" fill="#4b5563" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">10.88.1.0/24</text>
+<text x="370" y="423" font-size="10" font-weight="400" fill="#4b5563" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">via 192.168.2.20</text>
+<text x="370" y="437" font-size="10" font-weight="400" fill="#4b5563" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">dev tunl0 proto 201</text>
+<polyline points="275,494 275,595" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<rect x="570" y="20" width="510" height="540" rx="30" fill="#e8f1ef" stroke="none" stroke-width="1.5"/>
+<text x="595" y="545" font-size="18" font-weight="600" fill="#1f2937" text-anchor="start">worker-1</text>
+<rect x="675" y="45" width="300" height="200" rx="22" fill="#ffffff" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="695" y="69" font-size="11.5" font-weight="600" fill="#134e4a" text-anchor="start">Box shop</text>
+<rect x="745" y="79" width="160" height="62" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5"/>
+<text x="825" y="105" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle">shop-web</text>
+<text x="825" y="123" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle">one container (runc)</text>
+<rect x="695" y="155" width="260" height="80" rx="4" fill="#f1f5f9" stroke="none" stroke-width="1.5"/>
+<text x="705" y="173" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">instance netns</text>
+<rect x="750.0" y="185" width="150" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="825" y="200" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">eth0</text>
+<text x="825" y="213" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">10.88.1.5/24</text>
+<rect x="600" y="258" width="465" height="262" rx="6" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="612" y="277" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">host netns</text>
+<rect x="740.0" y="285" width="170" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="825" y="300" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">kv…</text>
+<text x="825" y="313" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">veth, host end</text>
+<polyline points="825,219 825,285" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<rect x="740.0" y="340" width="170" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="825" y="355" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">kontiner0</text>
+<text x="825" y="368" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">bridge · 10.88.1.1/24</text>
+<polyline points="825,319 825,340" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<rect x="740.0" y="400" width="170" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="825" y="415" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">tunl0</text>
+<text x="825" y="428" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">IP-in-IP · mtu 1480</text>
+<polyline points="825,374 825,400" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<rect x="740.0" y="460" width="170" height="34" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<text x="825" y="475" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">eth0</text>
+<text x="825" y="488" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">192.168.2.20</text>
+<polyline points="825,434 825,460" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<text x="920" y="395" font-size="10" font-weight="400" fill="#4b5563" text-anchor="start">route</text>
+<text x="920" y="409" font-size="10" font-weight="400" fill="#4b5563" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">10.88.0.0/24</text>
+<text x="920" y="423" font-size="10" font-weight="400" fill="#4b5563" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">via 192.168.1.10</text>
+<text x="920" y="437" font-size="10" font-weight="400" fill="#4b5563" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">dev tunl0 proto 201</text>
+<polyline points="825,494 825,595" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<rect x="120" y="595" width="860" height="44" rx="8" fill="#f1f5f9" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="550" y="615" font-size="14" font-weight="600" fill="#1f2937" text-anchor="middle">Network (LAN and router)</text>
+<text x="550" y="631" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle">carries IP-in-IP (IP protocol 4) between 192.168.1.10 and 192.168.2.20</text>
+<polyline points="470,575 640,575" fill="none" stroke="#0d9488" stroke-width="2.2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<text x="555" y="568" font-size="10.5" font-weight="600" fill="#134e4a" text-anchor="middle">shop-web ↔ shop-cache</text>
+</svg>
