@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="640" viewBox="0 0 1120 640" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f2937"/></marker><marker id="arrs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#1f2937"/></marker></defs>
+<rect width="1120" height="640" fill="#ffffff"/>
+<rect x="150" y="30" width="820" height="580" rx="6" fill="#ffffff" stroke="#134e4a" stroke-width="1.5"/>
+<text x="560" y="58" font-size="20" font-weight="600" fill="#134e4a" text-anchor="middle">Kontiner cluster</text>
+<rect x="170" y="75" width="340" height="515" rx="6" fill="#d5ece7" stroke="none" stroke-width="1.5"/>
+<text x="340" y="103" font-size="16" font-weight="600" fill="#1f2937" text-anchor="middle">Control plane (master host)</text>
+<text x="340" y="121" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">kt master serve</text>
+<polygon points="250.0,190.0 277.7,206.0 277.7,238.0 250.0,254.0 222.3,238.0 222.3,206.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+<text x="250" y="226" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">etcd</text>
+<text x="250" y="160" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">etcd</text>
+<text x="250" y="175" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle">Unix socket only</text>
+<polygon points="430.0,190.0 457.7,206.0 457.7,238.0 430.0,254.0 402.3,238.0 402.3,206.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+<text x="430" y="226" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">ctrl</text>
+<text x="430" y="160" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Controllers</text>
+<text x="430" y="175" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle">rollout · cron · repair · scale</text>
+<rect x="190" y="290" width="300" height="80" rx="4" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<polygon points="340.0,302.0 364.2,316.0 364.2,344.0 340.0,358.0 315.8,344.0 315.8,316.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+<text x="340" y="334" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">api</text>
+<text x="250" y="337" font-size="22" font-weight="500" fill="#1f2937" text-anchor="middle">API</text>
+<text x="432" y="337" font-size="22" font-weight="500" fill="#1f2937" text-anchor="middle">Server</text>
+<text x="340" y="385" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle">HTTPS + mTLS, port 9433</text>
+<polygon points="250.0,443.0 277.7,459.0 277.7,491.0 250.0,507.0 222.3,491.0 222.3,459.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+<text x="250" y="479" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">sched</text>
+<text x="250" y="528" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Scheduler</text>
+<text x="250" y="543" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle">places instances</text>
+<polygon points="430.0,443.0 457.7,459.0 457.7,491.0 430.0,507.0 402.3,491.0 402.3,459.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+<text x="430" y="479" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">routes</text>
+<text x="430" y="528" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Ingress routes</text>
+<text x="430" y="543" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="middle">config for Traefik</text>
+<polyline points="250,290 250,256" fill="none" stroke="#1f2937" stroke-width="1.8" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+<polyline points="430,290 430,256" fill="none" stroke="#1f2937" stroke-width="1.8" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+<polyline points="250,370 250,441" fill="none" stroke="#1f2937" stroke-width="1.8" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+<polyline points="430,370 430,441" fill="none" stroke="#1f2937" stroke-width="1.8" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+<rect x="530" y="75" width="420" height="515" rx="6" fill="#d5ece7" stroke="none" stroke-width="1.5"/>
+<text x="740" y="103" font-size="16" font-weight="600" fill="#1f2937" text-anchor="middle">Data plane (2 nodes)</text>
+<rect x="548" y="125" width="384" height="210" rx="4" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="560" y="147" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="start">Node 1 · master-worker-node</text>
+<text x="560" y="163" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">same host as the control plane</text>
+<polygon points="600.0,196.0 620.8,208.0 620.8,232.0 600.0,244.0 579.2,232.0 579.2,208.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+<text x="600" y="224" font-size="10" font-weight="600" fill="#fff" text-anchor="middle">agent</text>
+<text x="600" y="260" font-size="11" font-weight="600" fill="#1f2937" text-anchor="middle">agent</text>
+<text x="600" y="274" font-size="9.5" font-weight="400" fill="#4b5563" text-anchor="middle">kt worker run</text>
+<rect x="660" y="177" width="258" height="92" rx="6" fill="#e6f4f1" stroke="none" stroke-width="1.5"/>
+<polygon points="730.0,191.0 749.1,202.0 749.1,224.0 730.0,235.0 710.9,224.0 710.9,202.0" fill="#0f766e" stroke="#ffffff" stroke-width="2"/>
+<text x="730" y="217" font-size="9.5" font-weight="600" fill="#fff" text-anchor="middle">monitor</text>
+<polygon points="860.0,191.0 879.1,202.0 879.1,224.0 860.0,235.0 840.9,224.0 840.9,202.0" fill="#0f766e" stroke="#ffffff" stroke-width="2"/>
+<text x="860" y="217" font-size="9.5" font-weight="600" fill="#fff" text-anchor="middle">traefik</text>
+<text x="730" y="249" font-size="10" font-weight="400" fill="#4b5563" text-anchor="middle">Prometheus · Loki</text>
+<text x="730" y="261" font-size="10" font-weight="400" fill="#4b5563" text-anchor="middle">Grafana</text>
+<text x="860" y="249" font-size="10" font-weight="600" fill="#1f2937" text-anchor="middle">Traefik</text>
+<text x="789" y="282" font-size="11" font-weight="600" fill="#1f2937" text-anchor="middle">System Boxes · containers (runc)</text>
+<polyline points="626,220 658,220" fill="none" stroke="#1f2937" stroke-width="1.8" marker-end="url(#arr)"/>
+<rect x="575" y="297" width="52.800000000000004" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="601.4" y="312" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">Service</text>
+<rect x="635.8" y="297" width="52.800000000000004" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="662.1999999999999" y="312" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">Ingress</text>
+<rect x="696.5999999999999" y="297" width="52.800000000000004" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="722.9999999999999" y="312" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">CronJob</text>
+<rect x="757.3999999999999" y="297" width="46.400000000000006" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="780.5999999999999" y="312" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">Volume</text>
+<rect x="811.7999999999998" y="297" width="46.400000000000006" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="834.9999999999999" y="312" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">Secret</text>
+<rect x="548" y="360" width="384" height="210" rx="4" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="560" y="382" font-size="12.5" font-weight="600" fill="#1f2937" text-anchor="start">Node 2 · worker</text>
+<text x="560" y="398" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">your applications</text>
+<polygon points="600.0,431.0 620.8,443.0 620.8,467.0 600.0,479.0 579.2,467.0 579.2,443.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+<text x="600" y="459" font-size="10" font-weight="600" fill="#fff" text-anchor="middle">agent</text>
+<text x="600" y="495" font-size="11" font-weight="600" fill="#1f2937" text-anchor="middle">agent</text>
+<text x="600" y="509" font-size="9.5" font-weight="400" fill="#4b5563" text-anchor="middle">kt worker run</text>
+<rect x="660" y="412" width="258" height="92" rx="6" fill="#e6f4f1" stroke="none" stroke-width="1.5"/>
+<polygon points="705.0,426.0 724.1,437.0 724.1,459.0 705.0,470.0 685.9,459.0 685.9,437.0" fill="#0f766e" stroke="#ffffff" stroke-width="2"/>
+<text x="705" y="452" font-size="9.5" font-weight="600" fill="#fff" text-anchor="middle">web</text>
+<polygon points="790.0,426.0 809.1,437.0 809.1,459.0 790.0,470.0 770.9,459.0 770.9,437.0" fill="#0f766e" stroke="#ffffff" stroke-width="2"/>
+<text x="790" y="452" font-size="9.5" font-weight="600" fill="#fff" text-anchor="middle">worker</text>
+<polygon points="875.0,426.0 894.1,437.0 894.1,459.0 875.0,470.0 855.9,459.0 855.9,437.0" fill="#0f766e" stroke="#ffffff" stroke-width="2"/>
+<text x="875" y="452" font-size="9.5" font-weight="600" fill="#fff" text-anchor="middle">db</text>
+<text x="705" y="484" font-size="10" font-weight="400" fill="#4b5563" text-anchor="middle">web</text>
+<text x="790" y="484" font-size="10" font-weight="400" fill="#4b5563" text-anchor="middle">worker</text>
+<text x="875" y="484" font-size="10" font-weight="400" fill="#4b5563" text-anchor="middle">postgres</text>
+<text x="789" y="517" font-size="11" font-weight="600" fill="#1f2937" text-anchor="middle">Your Boxes · containers (runc)</text>
+<polyline points="626,455 658,455" fill="none" stroke="#1f2937" stroke-width="1.8" marker-end="url(#arr)"/>
+<rect x="575" y="532" width="52.800000000000004" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="601.4" y="547" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">Service</text>
+<rect x="635.8" y="532" width="52.800000000000004" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="662.1999999999999" y="547" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">Ingress</text>
+<rect x="696.5999999999999" y="532" width="52.800000000000004" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="722.9999999999999" y="547" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">CronJob</text>
+<rect x="757.3999999999999" y="532" width="46.400000000000006" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="780.5999999999999" y="547" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">Volume</text>
+<rect x="811.7999999999998" y="532" width="46.400000000000006" height="22" rx="11" fill="#e6f4f1" stroke="#99d5cb" stroke-width="1.5"/>
+<text x="834.9999999999999" y="547" font-size="10" font-weight="400" fill="#134e4a" text-anchor="middle">Secret</text>
+<polyline points="490,330 545,330" fill="none" stroke="#1f2937" stroke-width="1.8" marker-start="url(#arrs)"/>
+<polyline points="545,220 545,455" fill="none" stroke="#1f2937" stroke-width="1.8"/>
+<polyline points="545,220 574,220" fill="none" stroke="#1f2937" stroke-width="1.8" marker-end="url(#arr)"/>
+<polyline points="545,455 574,455" fill="none" stroke="#1f2937" stroke-width="1.8" marker-end="url(#arr)"/>
+<text x="512" y="318" font-size="10" font-weight="400" fill="#4b5563" text-anchor="middle">mTLS</text>
+<polyline points="879,224 905,240 905,410" fill="none" stroke="#1f2937" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arr)"/>
+<text x="898" y="351" font-size="10" fill="#4b5563" text-anchor="end">routes to apps</text>
+<circle cx="1045" cy="278" r="13" fill="#0d9488"/>
+<path d="M1023,318 a22,22 0 0 1 44,0 z" fill="#0d9488"/>
+<text x="1045" y="338" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle">End users</text>
+<text x="1045" y="354" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">browsers, APIs</text>
+<polyline points="1012,282 885,208" fill="none" stroke="#1f2937" stroke-width="1.8" stroke-dasharray="2,4" marker-end="url(#arr)"/>
+<text x="975" y="225" font-size="10.5" fill="#4b5563" text-anchor="middle">HTTPS :443</text>
+<circle cx="75" cy="308" r="13" fill="#0d9488"/>
+<path d="M53,348 a22,22 0 0 1 44,0 z" fill="#0d9488"/>
+<text x="75" y="368" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle">You / CI</text>
+<text x="75" y="384" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">operator, deployer</text>
+<polyline points="110,330 188,330" fill="none" stroke="#1f2937" stroke-width="1.8" stroke-dasharray="2,4" marker-end="url(#arr)"/>
+<text x="150" y="300" font-size="11" font-weight="600" fill="#1f2937" text-anchor="middle">kt CLI</text>
+<text x="150" y="314" font-size="10" font-weight="400" fill="#4b5563" text-anchor="middle">GitHub Action</text>
+</svg>
