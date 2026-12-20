@@ -46,7 +46,6 @@ value in each row is bold.
 | Delete 10 | **0.21 s** | 3.26 s | 0.30 s |
 | Recover from a crash right after a deploy | **1.10 s** | 2.00 s | 1.46 s |
 | Recover from a crash after 2 quiet minutes | **1.12 s** | 1.77 s | 1.66 s |
-| HTTP requests/s, kept-open connections | 27,308 | 19,308 | **28,616** |
 | HTTP requests/s, new connection each time | **10,730** | 6,313 | 9,067 |
 | Orchestrator memory, no containers | **143 MiB** | 162 MiB | 685 MiB |
 | Orchestrator CPU, no containers (% of a core) | 2.40% | **0.80%** | 4.90% |
@@ -58,11 +57,10 @@ changes newer than the latest release. It checks a starting container more often
 than the once a second set for the others, which explains much of its lead in
 rollouts.
 
-Kontiner has the kernel forward web traffic to the containers, as k3s does. k3s
-is about 5% ahead over kept-open connections, Kontiner ahead when each request
-opens a new one. These numbers are for a server without a firewall: with one
-such as ufw, Kontiner forwards web traffic
-[another, slower way](docs/networking.md#nodeport-modes-kernel-and-proxy).
+Kontiner has the kernel forward web traffic to the containers, as k3s does. Web
+traffic is measured with a new connection for every request. These numbers are
+for a server without a firewall: with one such as ufw, Kontiner forwards web
+traffic [another, slower way](docs/networking.md#nodeport-modes-kernel-and-proxy).
 
 This is a single node on a laptop, so it says nothing about larger clusters.
 [Method, caveats, and how to run it](scripts/bench/README.md).

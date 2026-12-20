@@ -17,11 +17,9 @@ recovery is 2 runs, footprint is 1.
 | Delete 10 | **0.21 s** | 3.26 s | 0.30 s |
 | Recover from a crash right after a deploy | **1.10 s** | 2.00 s | 1.46 s |
 | Recover from a crash after 2 quiet minutes | **1.12 s** | 1.77 s | 1.66 s |
-| HTTP requests/s, kept-open connections | 27,308 | 19,308 | **28,616** |
 | HTTP requests/s, new connection each time | **10,730** | 6,313 | 9,067 |
 | Orchestrator memory, no containers | **143 MiB** | 162 MiB | 685 MiB |
 | Orchestrator CPU, no containers (% of a core) | 2.40% | **0.80%** | 4.90% |
-| HTTP 99th percentile latency, kept-open | 12.6 ms | 7.42 ms | **4.72 ms** |
 | Orchestrator memory, 10 containers | **188 MiB** | 235 MiB | 752 MiB |
 | Orchestrator CPU, 10 containers (% of a core) | **2.80%** | 13.7% | 7.70% |
 
@@ -39,10 +37,10 @@ Read these with care:
 - **Kontiner** forwards NodePorts in the kernel here, its default on a host
   without a firewall. With one it uses a slower proxy, not shown here
   (`KT_NODEPORTS=proxy` for `run.sh` measures it).
-- **Web traffic is close to k3s.** Kept-open runs were 26,268 to 27,866 requests/s
-  against 28,294 to 30,376; in an earlier session Kontiner's were 24,795 to 31,818.
-  With new connections k3s's third run fell to 4,316, the first two were 9,067 and
-  9,272. `wrk` logged some write errors on k3s. Its tail latency is lower.
+- **Web traffic is measured with a new connection for every request.** It says
+  nothing about clients that keep connections open. k3s's third run fell to 4,316
+  requests/s, the first two were 9,067 and 9,272, and `wrk` logged some write
+  errors on it.
 - **Scaling varies** between sessions for Kontiner, from 1.4 to 2.1 s. One kernel
   mode rolling update in an earlier session took 12.6 s; the cause is not known.
 - **Kontiner's memory includes its mapped etcd file** (84 MB when last checked,
