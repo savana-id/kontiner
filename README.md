@@ -40,23 +40,23 @@ value in each row is bold.
 
 | | Kontiner | Docker Swarm | k3s |
 |---|---|---|---|
-| Deploy 1 replica | **0.48 s** | 1.56 s | 2.23 s |
-| Scale 1 to 10 | **1.65 s** | 2.47 s | 2.38 s |
-| Rolling update of 10 | **7.11 s** | 18.8 s | 10.2 s |
-| Delete 10 | **0.20 s** | 3.24 s | 0.23 s |
-| Recover from a crash right after a deploy | **1.09 s** | 1.99 s | 1.61 s |
-| Recover from a crash after 2 quiet minutes | **1.13 s** | 1.76 s | 1.65 s |
-| HTTP requests/s, kept-open connections | 20,937 | 14,676 | **27,579** |
-| HTTP requests/s, new connection each time | 6,136 | 4,664 | **9,170** |
-| Orchestrator memory, no containers | **74.4 MiB** | 154 MiB | 666 MiB |
-| Orchestrator CPU, no containers (% of a core) | 2.00% | **0.50%** | 4.70% |
+| Deploy 1 replica | **0.49 s** | 1.57 s | 2.26 s |
+| Scale 1 to 10 | **2.09 s** | 2.67 s | 2.33 s |
+| Rolling update of 10 | **7.18 s** | 19.2 s | 10.2 s |
+| Delete 10 | **0.21 s** | 3.32 s | 0.30 s |
+| Recover from a crash right after a deploy | **1.14 s** | 2.00 s | 1.46 s |
+| Recover from a crash after 2 quiet minutes | **1.09 s** | 1.77 s | 1.66 s |
+| HTTP requests/s, kept-open connections | 18,885 | 12,718 | **29,062** |
+| HTTP requests/s, new connection each time | 5,505 | 4,072 | **9,226** |
+| Orchestrator memory, no containers | **101 MiB** | 160 MiB | 677 MiB |
+| Orchestrator CPU, no containers (% of a core) | 2.30% | **0.70%** | 5.00% |
 
 Each ran in its own identical VM (4 vCPU, 3 GiB) with the same nginx image; the
-speed tests ran one VM at a time. Values are medians of three runs; crash recovery is two runs, the
-new-connection test and the memory and CPU figures are one. Kontiner is built
-from source with changes newer than the latest release. It checks a starting
-container more often than the once a second set for the others, which explains
-much of its lead in rollouts.
+speed tests ran one VM at a time. Values are medians of three runs; crash
+recovery is two runs, memory and CPU are one. Kontiner is built from source with
+changes newer than the latest release. It checks a starting container more often
+than the once a second set for the others, which explains much of its lead in
+rollouts.
 
 This is a single node on a laptop, so it says nothing about larger clusters.
 [Method, caveats, and how to run it](scripts/bench/README.md).

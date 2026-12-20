@@ -7,23 +7,23 @@ by the same code (`bench.py`).
 
 Kontiner built from this branch, Docker 29.10.2, k3s v1.37.4+k3s1. VM: 4 vCPU,
 3 GiB, Ubuntu 24.04, on a Ryzen 5 PRO 5650U laptop. Medians of 3 runs; crash
-recovery is 2 runs, new connections and footprint are 1.
+recovery is 2 runs, footprint is 1.
 
 | | Kontiner | Docker Swarm | k3s |
 |---|---|---|---|
-| Deploy 1 replica | **0.48 s** | 1.56 s | 2.23 s |
-| Scale 1 to 10 | **1.65 s** | 2.47 s | 2.38 s |
-| Rolling update of 10 | **7.11 s** | 18.8 s | 10.2 s |
-| Delete 10 | **0.20 s** | 3.24 s | 0.23 s |
-| Recover from a crash right after a deploy | **1.09 s** | 1.99 s | 1.61 s |
-| Recover from a crash after 2 quiet minutes | **1.13 s** | 1.76 s | 1.65 s |
-| HTTP requests/s, kept-open connections | 20,937 | 14,676 | **27,579** |
-| HTTP requests/s, new connection each time | 6,136 | 4,664 | **9,170** |
-| Orchestrator memory, no containers | **74.4 MiB** | 154 MiB | 666 MiB |
-| Orchestrator CPU, no containers (% of a core) | 2.00% | **0.50%** | 4.70% |
-| HTTP 99th percentile latency, kept-open | 10.6 ms | 14.6 ms | **9.57 ms** |
-| Orchestrator memory, 10 containers | **118 MiB** | 231 MiB | 733 MiB |
-| Orchestrator CPU, 10 containers (% of a core) | **2.60%** | 12.4% | 8.20% |
+| Deploy 1 replica | **0.49 s** | 1.57 s | 2.26 s |
+| Scale 1 to 10 | **2.09 s** | 2.67 s | 2.33 s |
+| Rolling update of 10 | **7.18 s** | 19.2 s | 10.2 s |
+| Delete 10 | **0.21 s** | 3.32 s | 0.30 s |
+| Recover from a crash right after a deploy | **1.14 s** | 2.00 s | 1.46 s |
+| Recover from a crash after 2 quiet minutes | **1.09 s** | 1.77 s | 1.66 s |
+| HTTP requests/s, kept-open connections | 18,885 | 12,718 | **29,062** |
+| HTTP requests/s, new connection each time | 5,505 | 4,072 | **9,226** |
+| Orchestrator memory, no containers | **101 MiB** | 160 MiB | 677 MiB |
+| Orchestrator CPU, no containers (% of a core) | 2.30% | **0.70%** | 5.00% |
+| HTTP 99th percentile latency, kept-open | 12.3 ms | 20.4 ms | **6.09 ms** |
+| Orchestrator memory, 10 containers | **144 MiB** | 243 MiB | 755 MiB |
+| Orchestrator CPU, 10 containers (% of a core) | **2.50%** | 14.7% | 7.80% |
 
 Read these with care:
 
@@ -36,15 +36,11 @@ Read these with care:
   repair in a row, then doubles the wait up to 2 minutes.
 - **HTTP runs share the VM's 4 CPUs** with `wrk` and nginx: compare the columns,
   not the absolute numbers.
-- **New connections:** the first run counts. Kontiner's row was measured again
-  after the worker began to shorten connection tracking of finished NodePort
-  connections; four 5 s runs in a row gave 6,136, 6,131, 4,988, and 6,200
-  requests/s. Before that, the VM's `nf_conntrack` table (65,536) filled up and
-  the third run fell to 10. The other rows are from the build before this change.
+- **Scaling is close.** One of three k3s runs (1.91 s) beat all of Kontiner's
+  (2.03 to 2.10 s). In a newer VM Kontiner took 1.65 s; why it varies is not known.
 - k3s runs without Traefik, metrics-server, servicelb, and local-storage. Swarm
   uses `--update-monitor 1s` (default 5s), which adds at least 1 s per replica.
 - Kontiner has `scaling.mode: manual`; its default autoscaler changes the count.
-- The Swarm and k3s crash tests are from 2026-12-19, the rest from 2026-12-20.
 
 ## Method
 
