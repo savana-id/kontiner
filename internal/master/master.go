@@ -61,6 +61,8 @@ type Master struct {
 	kick atomic.Pointer[func(box string)]
 	// objWatch wakes the watchers of plugin objects (WatchObjects).
 	objWatch notifier
+	// changes wakes the workers waiting for new work (WatchChanges).
+	changes changeFeed
 	// revocations caches the revoked client identities for the API.
 	revocations revocationCache
 }

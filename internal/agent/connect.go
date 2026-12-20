@@ -391,6 +391,14 @@ func (m *Master) Assignments(ctx context.Context) (api.AssignmentList, error) {
 	return l, err
 }
 
+// Changes waits until the master has a change since the given version (0: the
+// current one) and returns the new version; after 20s it returns since.
+func (m *Master) Changes(ctx context.Context, since uint64) (uint64, error) {
+	var c api.NodeChanges
+	err := call(ctx, m.HTTP, http.MethodGet, m.nodeURL(fmt.Sprintf("/changes?wait=20s&since=%d", since)), nil, &c)
+	return c.Version, err
+}
+
 // InstanceMaterial fetches Secret values and optionally exchanges an instance CSR.
 func (m *Master) InstanceMaterial(ctx context.Context, instance string, generation uint64, csr string) (api.InstanceMaterial, error) {
 	body, _ := json.Marshal(api.InstanceMaterialRequest{PlacementGeneration: generation, ControlPlaneEpoch: m.materialEpoch.Load(), CSR: csr})

@@ -272,9 +272,6 @@ for i in range(CYCLES):
     settle()
     if i == 0:
         res["idle_10"] = footprint()
-        res["http_keepalive"] = [wrk("") for _ in range(3)]
-        res["http_new_conn"] = [wrk("-H 'Connection: close'") for _ in range(3)]
-        time.sleep(3)
     old = masters()
     c["rolling_10"] = timed(lambda: orch.apply(N, f"b{i}"),
                             lambda: len(masters() - old) == N == len(masters()) and orch.ready() == N)
@@ -284,6 +281,15 @@ for i in range(CYCLES):
     time.sleep(2)
     res["cycles"].append(c)
     print(ORCH, i, c, file=sys.stderr, flush=True)
+
+# Last: the new-connection test can fill the conntrack table, which stalls
+# API calls on the host for up to two minutes.
+orch.apply(N, "http")
+until(lambda: orch.ready() == N and serving())
+settle()
+res["http_keepalive"] = [wrk("") for _ in range(3)]
+res["http_new_conn"] = [wrk("-H 'Connection: close'") for _ in range(3)]
+orch.delete()
 
 res["median"] = {k: statistics.median([c[k] for c in res["cycles"]]) if all(c[k] for c in res["cycles"]) else None
                  for k in res["cycles"][0]}

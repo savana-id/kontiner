@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/savana-id/kontiner/internal/master"
 	"github.com/savana-id/kontiner/internal/podnet"
@@ -110,6 +113,41 @@ func (s *Server) nodeAssignments(w http.ResponseWriter, r *http.Request, id Iden
 		list.Logs = &LogSink{LokiNodePort: port}
 	}
 	writeJSON(w, http.StatusOK, list)
+}
+
+// NodeChanges is the answer to a change poll: pass Version as ?since next.
+type NodeChanges struct {
+	Version uint64 `json:"version"`
+}
+
+// nodeChanges long-polls until something a worker acts on has changed since
+// ?since, or ?wait has passed.
+func (s *Server) nodeChanges(w http.ResponseWriter, r *http.Request, id Identity) {
+	if r.PathValue("name") != id.Name {
+		writeErr(w, http.StatusForbidden, CodeForbidden, "a worker may only act on its own node")
+		return
+	}
+	var since uint64
+	if v := r.URL.Query().Get("since"); v != "" {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, CodeInvalid, "since must be a version from an earlier answer")
+			return
+		}
+		since = n
+	}
+	wait := 20 * time.Second
+	if v := r.URL.Query().Get("wait"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 {
+			writeErr(w, http.StatusBadRequest, CodeInvalid, "wait must be a duration such as 20s")
+			return
+		}
+		wait = min(d, logPollMax)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), wait)
+	defer cancel()
+	writeJSON(w, http.StatusOK, NodeChanges{Version: s.M.WatchChanges(ctx, since)})
 }
 
 func (s *Server) reportInstances(w http.ResponseWriter, r *http.Request, id Identity) {

@@ -33,7 +33,8 @@ Read these with care:
   proxy the VM's `nf_conntrack` table (65,536) filled up and later runs fell to
   14 requests/s. Swarm and k3s did not collapse.
 - **Rolling update outliers:** in both Kontiner columns the first cycle, which
-  follows the HTTP test, was slower (112 s and 87 s).
+  follows the HTTP test, was slower (112 s and 87 s): the full conntrack table
+  stalled `kt apply`. `bench.py` has since moved the HTTP test to the end.
 - **Swarm outliers:** one cycle in the first run was 4 to 9 times slower. It did
   not recur in the second run; the cause is unknown.
 - **Recovery right after a deploy:** `93cb962` waited 2 minutes after a Box's
@@ -42,6 +43,24 @@ Read these with care:
 - k3s runs without Traefik, metrics-server, servicelb, and local-storage. Swarm
   uses `--update-monitor 1s` (default 5s), which adds at least 1 s per replica.
 - Kontiner has `scaling.mode: manual`; its default autoscaler changes the count.
+
+## After the fixes
+
+The same VM and default settings, with the first repair made immediate and
+workers and controller acting on changes instead of their 2 s loops:
+
+| | `93cb962` | Now | Swarm | k3s |
+|---|---|---|---|---|
+| Deploy 1 replica | 5.95 s | 1.61 s | 1.67 s | 2.24 s |
+| Scale 1 to 10 | 5.98 s | 3.05 s | 3.36 s | 1.80 s |
+| Rolling update of 10 | 98.0 s | 18.5 s (median of 9) | 20.7 s | 10.9 s |
+| Delete 10 | 2.01 s | 0.21 s | 3.26 s | 0.29 s |
+| Recovery, crash right after a deploy | 122 s | 1.8 s (1 run) | 1.7-2.2 s | 1.4-1.8 s |
+| Idle CPU, % of one core | 2.3 | 2.2 | 0.7 | 4.9 |
+
+- The 9 rolling updates ran back to back (14.6 to 24.4 s). In the 3-cycle run
+  before them one took 84 s. It did not recur; the cause is unknown.
+- Crashes in a row still back off: 9, 18, and 40 s after the first.
 
 ## Method
 

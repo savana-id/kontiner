@@ -109,7 +109,9 @@ type Executor struct {
 	cfg  Config
 	mu   sync.Mutex
 	inst map[string]*inst
-	cpu  *cgroupstat.Sampler
+	// changed holds a token while a phase change waits to be reported.
+	changed chan struct{}
+	cpu     *cgroupstat.Sampler
 	// mem holds each instance's memory use at its latest CPU sample.
 	memMu sync.Mutex
 	mem   map[string]uint64
@@ -168,7 +170,7 @@ func New(cfg Config) *Executor {
 	if cfg.Log == nil {
 		cfg.Log = io.Discard
 	}
-	return &Executor{cfg: cfg, inst: map[string]*inst{}, cpu: cgroupstat.NewSampler(), mem: map[string]uint64{}}
+	return &Executor{cfg: cfg, inst: map[string]*inst{}, changed: make(chan struct{}, 1), cpu: cgroupstat.NewSampler(), mem: map[string]uint64{}}
 }
 
 // CPUCores implements agent.CPUSource from the instance's cgroup.
@@ -334,6 +336,17 @@ func (e *Executor) Instances() []agent.ExecStatus {
 	return out
 }
 
+// Changed signals that an instance became running, ready, stopped, or failed
+// since the last receive (agent.ChangeSource).
+func (e *Executor) Changed() <-chan struct{} { return e.changed }
+
+func (e *Executor) signal() {
+	select {
+	case e.changed <- struct{}{}:
+	default:
+	}
+}
+
 func (e *Executor) set(in *inst, f func(*agent.ExecStatus)) {
 	e.mu.Lock()
 	f(&in.st)
@@ -357,6 +370,7 @@ func (e *Executor) run(ctx context.Context, in *inst) {
 		} else if err = cmd.Start(); err == nil {
 			in.started = true
 			in.st.Phase = instance.PhaseRunning
+			e.signal()
 			in.st.Reason = ""
 			in.logs = logs
 			in.event("started: image %s, revision %d, on %s", in.a.Image, in.a.RevisionNum, in.a.Node)
@@ -459,6 +473,7 @@ func (e *Executor) finish(in *inst, exit *instance.ExitStatus, startErr error) {
 		fmt.Fprintf(e.cfg.Log, "executor: %s teardown: %v\n", in.a.InstanceID, cerr)
 	}
 	in.st.Reason = withNote(in.reason, cerr)
+	e.signal()
 }
 
 // withNote adds the teardown note to a reason while teardown is incomplete.
@@ -932,6 +947,7 @@ func (e *Executor) readiness(ctx context.Context, in *inst) {
 	if ctx.Err() == nil && in.st.Phase == instance.PhaseRunning {
 		in.st.Phase, in.st.Ready = instance.PhaseReady, true
 		in.event("ready")
+		e.signal()
 	}
 }
 

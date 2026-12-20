@@ -247,14 +247,17 @@ func (m *Master) recordStatus(node string, r InstanceStatus) (string, error) {
 		case !cluster.AcceptStatus(a.PlacementGeneration, r.PlacementGeneration):
 			return fmt.Sprintf("stale placement generation %d (current %d)", r.PlacementGeneration, a.PlacementGeneration), nil
 		}
-		changed := statusChanged(a.Status, &r)
+		changed, moved := statusChanged(a.Status, &r), phaseChanged(a.Status, &r)
 		a.Status = &r
-		err = m.putAssignment(a, it.Revision)
+		err = m.writeAssignment(a, it.Revision)
 		if errors.Is(err, store.ErrConflict) {
 			continue // the controller changed the assignment: check again
 		}
 		if err == nil && changed {
 			m.notify(a.Box) // a rollout may be waiting for this
+		}
+		if err == nil && moved {
+			m.changes.bump() // routes and names follow readiness
 		}
 		return "", err
 	}
@@ -266,7 +269,22 @@ func statusChanged(old, cur *InstanceStatus) bool {
 		old.VolumesUnmounted != cur.VolumesUnmounted || old.Reason != cur.Reason
 }
 
+// phaseChanged reports a change that alters the network plan. It leaves out
+// the reason, which may change on every report.
+func phaseChanged(old, cur *InstanceStatus) bool {
+	return old == nil || old.Phase != cur.Phase || old.Ready != cur.Ready || old.IP != cur.IP
+}
+
+// putAssignment records a change of what a node must run and wakes the workers.
 func (m *Master) putAssignment(a Assignment, rev int64) error {
+	err := m.writeAssignment(a, rev)
+	if err == nil {
+		m.changes.bump()
+	}
+	return err
+}
+
+func (m *Master) writeAssignment(a Assignment, rev int64) error {
 	raw, err := json.Marshal(a)
 	if err != nil {
 		return err
@@ -380,8 +398,15 @@ func (m *Master) ReconcileBox(box string, now time.Time) (more bool, err error) 
 	if err != nil {
 		return true, err
 	}
-	if !ok || op.Phase.Terminal() || (op.Type != OpApplyBox && op.Type != OpDeleteBox) {
+	if !ok {
+		return false, m.repairBoxes(now) // an instance may have failed
+	}
+	if op.Phase.Terminal() || (op.Type != OpApplyBox && op.Type != OpDeleteBox) {
 		return false, nil
+	}
+	// Forget what has stopped now: it holds room the rollout is waiting for.
+	if err := m.collect(); err != nil {
+		return true, err
 	}
 	if err := m.reconcileOp(op, now); err != nil {
 		if transient(err) {
@@ -392,7 +417,11 @@ func (m *Master) ReconcileBox(box string, now time.Time) (more bool, err error) 
 	if op, err = m.Operations.Get(op.ID); err != nil {
 		return true, err
 	}
-	return !op.Phase.Terminal(), nil
+	if op.Phase.Terminal() {
+		m.changes.bump() // Services and Ingresses may have changed on their own
+		return false, nil
+	}
+	return true, nil
 }
 
 // OpenBoxes lists the Boxes with an operation in progress.
@@ -450,7 +479,9 @@ func (m *Master) collect() error {
 		if !gone {
 			continue
 		}
-		if err := m.KV.Delete(assignKey(id), revs[id]); err != nil && !errors.Is(err, store.ErrConflict) {
+		if err := m.KV.Delete(assignKey(id), revs[id]); err == nil {
+			m.changes.bump()
+		} else if !errors.Is(err, store.ErrConflict) && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
 	}
