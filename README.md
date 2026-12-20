@@ -2,9 +2,9 @@
 
 **Multi-tenant ready container orchestration for Linux.** Kontiner runs OCI
 containers on your own servers, from a single host to a small cluster, with one
-static binary (`kt`) and no Kubernetes.
+static binary (`kt`).
 
-Latest release: [**v0.1.29**](https://github.com/savana-id/kontiner/releases/tag/v0.1.29)
+Latest release: [**v0.1.33**](https://github.com/savana-id/kontiner/releases/tag/v0.1.33)
 
 - **Isolated tenants.** Each application lives in a *Box*. A Box is a network
   boundary: instances only reach instances of their own Box, and internal DNS
@@ -32,6 +32,27 @@ Latest release: [**v0.1.29**](https://github.com/savana-id/kontiner/releases/tag
   workers behind a router are joined with IP-in-IP.
 
 See the [design](DESIGN.md), the [operator guide](docs/README.md), and the [task list](tasks.md).
+
+## Architecture
+
+An example cluster with two nodes: the master host, which also runs the system
+worker, and one worker for applications.
+
+![Kontiner architecture: the control plane (API server, etcd, controllers, scheduler, Ingress routes) on the master host, and a data plane of two nodes. Node 1 is master-worker-node with Traefik and monitoring; Node 2 runs the application Boxes. End users reach the applications through Traefik over HTTPS; operators and CI use the kt CLI or the GitHub Action against the API.](docs/images/architecture.svg)
+
+- **Control plane.** `kt master serve` runs the API server (HTTPS with mTLS client
+  certificates), the scheduler, the controllers (rollouts, CronJobs, repair,
+  autoscaling), and the route configuration for Traefik. Its state lives in
+  etcd, which listens only on a local Unix socket.
+- **Nodes.** On every node an agent (`kt worker run`) receives its assignments
+  from the API, runs the instances with runc, and reports their status.
+  Node 1, `master-worker-node`, runs on the master host and holds the system
+  Boxes: Traefik and the monitoring stack. Node 2 runs your Boxes.
+- **Traffic.** End users reach applications through Traefik, the application
+  load balancer, on ports 80/443. Traefik reads its routes from the API and
+  forwards each request to a ready instance, across nodes when needed.
+- **Management.** Operators and CI use the `kt` CLI or the GitHub Action, both
+  talking to the API with their own identity.
 
 ## Benchmark
 
