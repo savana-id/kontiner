@@ -18,7 +18,7 @@ up() {
 	incus start "$vm"
 	for _ in $(seq 90); do incus exec "$vm" -- ip -4 route get 1.1.1.1 >/dev/null 2>&1 && break; sleep 1; done
 	incus file push -q "$here/setup.sh" "$here/bench.py" "$vm/root/"
-	incus exec "$vm" --env KT_SYNC="${KT_SYNC:-2s}" --env KT_RECONCILE="${KT_RECONCILE:-2s}" --env KT_NODEPORTS="${KT_NODEPORTS:-proxy}" -- bash /root/setup.sh "$1"
+	incus exec "$vm" --env KT_SYNC="${KT_SYNC:-2s}" --env KT_RECONCILE="${KT_RECONCILE:-2s}" --env KT_NODEPORTS="${KT_NODEPORTS:-auto}" -- bash /root/setup.sh "$1"
 }
 bench() { incus exec "ktbench-$1" -- timeout 900 python3 /root/bench.py "$1" "$IMAGE" "$2" "$3" > "$out/$1-$2.json"; }
 

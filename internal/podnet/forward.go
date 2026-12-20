@@ -18,6 +18,9 @@ const (
 	// faster, but a connection to an instance that just died fails, and
 	// the host firewall sees them as forwarded, not incoming, traffic.
 	NodePortKernel = "kernel"
+	// NodePortAuto is the kernel, or the proxy where the host's firewall
+	// filters incoming connections.
+	NodePortAuto = "auto"
 )
 
 // ForwardTable is the nftables table of the kernel NodePorts.
@@ -74,13 +77,17 @@ func ForwardRuleset(nodePorts []NodePort) string {
 }
 
 // syncForwardLocked loads the kernel NodePorts when they or their
-// endpoints change. In proxy mode it removes what an earlier run left.
+// endpoints change. With the proxy it removes what is left of them. In auto
+// mode a kernel that refuses them is no error: the proxy takes over.
 func (n *Network) syncForwardLocked(ctx context.Context) error {
 	var ports []NodePort
-	if n.kernelPorts {
+	if n.kernelPortsLocked(ctx) {
 		ports = n.plan.NodePorts
 	}
 	rules := ForwardRuleset(ports)
+	if rules == n.badForward {
+		rules = ForwardRuleset(nil)
+	}
 	if rules == n.forwardKey {
 		return nil
 	}
@@ -88,7 +95,14 @@ func (n *Network) syncForwardLocked(ctx context.Context) error {
 		return fmt.Errorf("kernel NodePorts: net.ipv4.ip_forward is off; connections go through the proxy until it is 1")
 	}
 	if _, err := n.runner.Run(ctx, rules, "nft", "-f", "-"); err != nil {
-		return fmt.Errorf("kernel NodePorts: %w", err)
+		if n.portMode != NodePortAuto || len(ports) == 0 {
+			return fmt.Errorf("kernel NodePorts: %w", err)
+		}
+		fmt.Fprintf(n.log, "network: the kernel refused to forward NodePorts, the proxy takes them: %v\n", err)
+		n.badForward, rules = rules, ForwardRuleset(nil)
+		if _, err := n.runner.Run(ctx, rules, "nft", "-f", "-"); err != nil {
+			return fmt.Errorf("remove kernel NodePorts: %w", err)
+		}
 	}
 	n.forwardKey = rules
 	return nil

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Network is a worker's instance network: the subnet leases, the host
@@ -26,15 +27,20 @@ type Network struct {
 	log    io.Writer
 	ctx    context.Context
 
-	mu       sync.Mutex
-	plan     Plan // last applied; zero until the first
-	hostKey  string
-	fwKey    string
-	trackKey string // tracking ruleset last loaded
-	// kernelPorts: the kernel forwards NodePorts (NodePortKernel).
-	kernelPorts bool
-	forwardKey  string // forwarding ruleset last loaded
+	mu         sync.Mutex
+	plan       Plan // last applied; zero until the first
+	hostKey    string
+	fwKey      string
+	trackKey   string // tracking ruleset last loaded
+	forwardKey string // forwarding ruleset last loaded
+	badForward string // ruleset this kernel refused (auto mode)
+	portMode   string // NodePortProxy, NodePortKernel, or NodePortAuto
+	// What auto mode last found, and when: see kernelPortsLocked.
+	proxyReason string
+	checked     time.Time
+	modeLogged  bool
 	ipForward   func() bool
+	readFile    func(string) ([]byte, error)
 	local       map[string]member // instance ID -> its address and Box, on this worker
 	gateway     netip.Addr
 	stopDNS     context.CancelFunc
@@ -58,16 +64,18 @@ type Options struct {
 	ListenDNS func(addr string) (net.PacketConn, error)
 	// Dial is the NodePort proxy's dialer (default: marked TCP).
 	Dial func(ctx context.Context, addr string) (net.Conn, error)
-	// NodePortMode is NodePortProxy (default) or NodePortKernel.
+	// NodePortMode is NodePortProxy (default), NodePortKernel, or NodePortAuto.
 	NodePortMode string
 }
 
 // New opens a worker's network. It runs until ctx ends.
 func New(ctx context.Context, o Options) (*Network, error) {
 	switch o.NodePortMode {
-	case "", NodePortProxy, NodePortKernel:
+	case "":
+		o.NodePortMode = NodePortProxy
+	case NodePortProxy, NodePortKernel, NodePortAuto:
 	default:
-		return nil, fmt.Errorf("NodePort mode %q: want %s or %s", o.NodePortMode, NodePortProxy, NodePortKernel)
+		return nil, fmt.Errorf("NodePort mode %q: want %s, %s, or %s", o.NodePortMode, NodePortAuto, NodePortKernel, NodePortProxy)
 	}
 	ipam, err := OpenIPAM(filepath.Join(o.Dir, "ipam.json"))
 	if err != nil {
@@ -84,11 +92,14 @@ func New(ctx context.Context, o Options) (*Network, error) {
 	}
 	n := &Network{runner: o.Runner, hook: o.HookBinary, ipam: ipam, dns: &DNS{Upstreams: o.Upstreams},
 		proxy: &Proxy{Dial: o.Dial, Log: o.Log}, log: o.Log, ctx: ctx, listenDNS: o.ListenDNS, local: map[string]member{},
-		kernelPorts: o.NodePortMode == NodePortKernel, ipForward: ipForward}
+		portMode: o.NodePortMode, ipForward: ipForward, readFile: readHostFile}
 	go func() {
 		<-ctx.Done()
 		n.proxy.Close()
 	}()
+	if n.portMode == NodePortAuto {
+		go n.watchFirewall(firewallCheckEvery)
+	}
 	return n, nil
 }
 
@@ -165,7 +176,7 @@ func (n *Network) syncFirewallLocked(ctx context.Context) error {
 		return nil
 	}
 	boxes := n.boxesLocked()
-	f := Firewall{ClusterCIDR: n.plan.ClusterCIDR, Subnet: n.plan.Subnet, Boxes: boxes, Ingress: n.plan.Ingress, Shared: n.plan.Shared, KernelPorts: n.kernelPorts}
+	f := Firewall{ClusterCIDR: n.plan.ClusterCIDR, Subnet: n.plan.Subnet, Boxes: boxes, Ingress: n.plan.Ingress, Shared: n.plan.Shared, KernelPorts: n.portMode != NodePortProxy}
 	for _, peer := range n.plan.Peers {
 		f.Peers = append(f.Peers, peer.Address)
 	}

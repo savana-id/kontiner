@@ -24,7 +24,7 @@ kt)
 			--token "$(awk '/^enrollment token/ {print $NF}' <<<"$out")" \
 			--ca-sha256 "$(awk '/^cluster CA:/ {print $3}' <<<"$out")" >/dev/null
 	fi
-	systemd-run -q --unit=kt-worker -p Delegate=yes -p KillMode=process kt worker run --sync-interval "${KT_SYNC:-2s}" --nodeport-mode "${KT_NODEPORTS:-proxy}"
+	systemd-run -q --unit=kt-worker -p Delegate=yes -p KillMode=process kt worker run --sync-interval "${KT_SYNC:-2s}" --nodeport-mode "${KT_NODEPORTS:-auto}"
 	for _ in $(seq 100); do kt get nodes 2>/dev/null | grep -q ' Ready' && break; sleep 0.3; done
 	kt get nodes
 	;;

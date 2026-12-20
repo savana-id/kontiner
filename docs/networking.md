@@ -214,17 +214,28 @@ The worker also makes the kernel forget finished NodePort connections after a fe
 
 During a rolling update a NodePort sends connections to every ready instance, old and new, each on the target port of its own revision, so it keeps answering throughout.
 
-#### Faster NodePorts: kernel mode
+#### NodePort modes: kernel and proxy
 
-By default the worker process itself forwards every NodePort connection. With `kt worker run --nodeport-mode kernel`, nftables forwards them in the kernel instead (table `inet kontiner_nat`), which is faster. In both modes connections go to the ready instances in turn and instances see the worker as the client. The differences:
+Connections go to the ready instances in turn, and instances see the worker as the client. There are two ways they get there, chosen per worker with `kt worker run --nodeport-mode`:
 
-- **Host firewall.** ufw sees forwarded connections as *routed* traffic, not incoming. The `ufw route allow out on kontiner0` rule that `install.sh` adds therefore opens **every NodePort**, even ones `ufw allow` never opened. Use kernel mode only where every NodePort may be reached, or restrict them outside the host.
-- **A crashed instance.** The proxy tries the next instance when one does not answer. The kernel does not: connections to an instance that just crashed fail until the worker takes it out, normally within a second. An instance stopped by an update is taken out first.
-- **`net.ipv4.ip_forward` must be 1.** Otherwise the worker reports it and the proxy keeps the ports.
+- **`kernel`**: nftables forwards them straight to an instance (table `inet kontiner_nat`). Faster.
+- **`proxy`**: the worker process accepts each connection and opens another to an instance.
+- **`auto`** (default): the kernel, or the proxy where the host has a firewall.
+
+`auto` matters because a host firewall's rules for *incoming* traffic do not see connections the kernel *forwards*: with ufw, every NodePort would be reachable, even ones it blocks. So `auto` uses the proxy when ufw is enabled, when another table filters incoming or forwarded connections (a default drop, or any rule that does more than accept; Docker's own forward chain is fine), when legacy iptables filter rules are loaded, when `net.ipv4.ip_forward` is off, or when it cannot tell. It checks every 10 seconds, so after a firewall is turned on, blocked NodePorts can stay reachable that long, and connections already open stay open. The worker logs the mode and the reason:
+
+```
+network: NodePorts are forwarded by the kernel
+network: NodePorts go through the worker's proxy: ufw is enabled
+```
+
+`auto` does not look at filters in raw or mangle chains, or outside the host. With `--nodeport-mode kernel` nothing is checked: use it only where every NodePort may be reached.
+
+When an instance crashes, the proxy tries the next one; the kernel does not, so connections to it fail until the worker takes it out, normally within a second. An update takes an instance out before stopping it. On several workers, the others may hear of it a moment later, and in either mode a few connections can fail.
 
 Loopback (`127.0.0.1`), IPv6, and the ingress controller's host ports always use the proxy.
 
-The NodePort proxy is the only path from the host, or from another Box, to an internal IP: its connections carry a packet mark the firewall allows. Instances of other Boxes can also reach a NodePort through the worker's address, because that is the same as access from outside.
+A NodePort is the only path from the host, or from another Box, to an internal IP: its connections carry a mark the firewall allows. Instances of other Boxes can also reach a NodePort through the worker's address, because that is the same as access from outside.
 
 If the host runs ufw, the NodePort must be allowed too, for example `ufw allow 30080/tcp`, or install the worker with `--open-nodeports`.
 
