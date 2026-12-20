@@ -1,10 +1,54 @@
 # Desain Kontiner
 
-**Status** — Usulan arsitektur. CLI, API, dan manifest di bawah adalah rancangan.
+**Status** — Dokumen desain: arsitektur dan alasannya. Status implementasi per fitur ada di [tasks.md](tasks.md); cara memakai fitur yang sudah tersedia ada di [dokumentasi](#dokumentasi).
 
-Kontiner menjalankan aplikasi dalam container Linux, memindahkan workload beserta volume antar-worker, dan memberikan alamat layanan yang stabil. Target awalnya adalah satu master, dua worker Linux, satu NGINX, dan satu operator atau tim yang saling dipercaya. Pemindahan workload stateful dilakukan dengan menghentikan instance sumber dan membuat instance baru di tujuan. Data di volume bernama ikut pindah.
+Kontiner menjalankan aplikasi dalam container Linux, memindahkan workload beserta volume antar-worker, dan memberikan alamat layanan yang stabil. Target awalnya adalah satu master, dua worker Linux, satu Traefik sebagai ingress, dan satu operator atau tim yang saling dipercaya. Pemindahan workload stateful dilakukan dengan menghentikan instance sumber dan membuat instance baru di tujuan. Data di volume bernama ikut pindah.
 
 Bocker menjadi referensi untuk pola cgroup, namespace, bridge/veth, dan snapshot Btrfs. Kontiner menggunakan cgroup v2, bundle OCI, dan `runc` sebagai runtime. [Bocker](https://github.com/p8952/bocker/blob/master/bocker) · [Linux cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) · [runc](https://github.com/opencontainers/runc)
+
+## Dokumentasi
+
+Halaman ini juga menjadi pintu masuk dokumentasi. Panduan operator ditulis dalam bahasa Inggris dan ada di [`docs/`](docs/README.md).
+
+![Arsitektur Kontiner: control plane di host master, Node 1 master-worker-node dengan Traefik dan monitoring, Node 2 untuk aplikasi](docs/images/architecture.svg)
+
+**Mulai**
+
+- [README](README.md): ringkasan fitur, arsitektur, dan [quick start](README.md#quick-start) (master, worker, CLI).
+- [Panduan operator](docs/README.md): daftar isi lengkap `docs/`.
+- [Konsep](docs/concepts.md): model objek Box, Workload, Revision, Instance, Volume, Service, Ingress, dan Operation.
+
+**Instalasi dan operasi cluster**
+
+- [Setup master](docs/setup-master.md): installer, opsi, system worker, identitas, token enrollment, backup dan restore.
+- [Setup worker](docs/setup-worker.md): prasyarat host, installer, dan enrollment.
+- [Instalasi dari source](docs/install-from-source.md): build `kt` lalu pasang master, worker, dan CLI secara manual.
+- [Rolling upgrade](docs/upgrade.md): aturan versi master/worker, urutan upgrade, dan rollback.
+- [Sertifikat dan rotasi](docs/certificates.md): identitas worker, perpanjangan otomatis, API, CA, dan TLS publik.
+
+**Deploy aplikasi**
+
+- [Deploy Box](docs/deploy-box.md): manifest, apply, status, log, `kt exec`, CronJob, Config, Secret, rollback, dan delete.
+- [Image dari registry privat](docs/private-registry.md): `imagePullSecrets`, kredensial node, dan ghcr.io dari CI.
+- [Deploy dari GitHub Actions](README.md#deploy-from-github-actions): identitas deployer dan workflow.
+
+**Jaringan**
+
+- [Networking dan Service](docs/networking.md): IP instance, DNS internal, isolasi Box, Service bersama, NodePort, Ingress, dan TLS.
+- [Network internals](docs/network-internals.md): perintah Linux di baliknya (`ip`, network namespace, veth, route, IP-in-IP, nftables) dan perbandingan dengan Kubernetes.
+
+**Observabilitas dan pengujian**
+
+- [Observability](docs/observability.md): log (Loki), metrik (Prometheus), dan dashboard Grafana bawaan. Dashboard tambahan ada di [`docs/grafana/`](docs/grafana/README.md).
+- [Uji kegagalan di lab](docs/testing.md): load balancing, worker hilang, disk penuh, dan control plane hilang.
+- [Deployment lab](docs/lab.md): topologi dan langkah membangun cluster lab.
+
+**Pengembangan dan ekstensi**
+
+- [Go SDK](docs/sdk.md): client Go publik.
+- [Plugin kinds](docs/plugin-kinds.md) dan [daftar plugin](plugins/README.md): kind milik plugin, seperti External Secret Operator Vault.
+- [Daftar tugas](tasks.md): status fitur dan kriteria penerimaan.
+- [Kontiner.pdf](docs/Kontiner.pdf): deck pengenalan Kontiner untuk penyedia infrastruktur (bahasa Inggris).
 
 ## Control plane dan data plane
 
