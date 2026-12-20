@@ -2,6 +2,8 @@
 
 **Status**: Internal instance IPs, internal DNS, NodePort Services, and Services shared between Boxes are available (✅, KON-3.4/3.5). Ingress is served by a single Traefik installed with `kt setup traefik` (see [Ingress](#ingress-public-and-tls)); it has not been tested on a real cluster yet. Service-name DNS (`*.svc.kontiner.internal`) is still a design; see [DESIGN.md](../DESIGN.md).
 
+How this is built from bridges, network namespaces, veth pairs, routes, and nftables, with the Linux commands to inspect each part: [Network internals](network-internals.md).
+
 ## Internal instance IPs
 
 Every instance gets an internal IP automatically when it starts:
