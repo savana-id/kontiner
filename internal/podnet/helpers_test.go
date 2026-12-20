@@ -20,3 +20,16 @@ func freePort(t *testing.T) int {
 	defer ln.Close()
 	return ln.Addr().(*net.TCPAddr).Port
 }
+
+// freeNodePort is a free port in the NodePort range.
+func freeNodePort(t *testing.T) int {
+	t.Helper()
+	for port := NodePortMin; port <= NodePortMax; port++ {
+		if ln, err := net.Listen("tcp", "127.0.0.1:"+itoa(port)); err == nil {
+			ln.Close()
+			return port
+		}
+	}
+	t.Fatal("no free NodePort")
+	return 0
+}

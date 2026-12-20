@@ -125,9 +125,10 @@ done
 
 # 3. Instance network: the bridge and the nft tables the worker installed.
 if command -v nft >/dev/null 2>&1; then
-	for family in inet bridge; do
-		if nft list table "$family" kontiner >/dev/null 2>&1; then
-			nft delete table "$family" kontiner && say "removed nft table $family kontiner"
+	for table in "inet kontiner" "bridge kontiner" "inet kontiner_ct"; do
+		# shellcheck disable=SC2086 # family and name are two arguments
+		if nft list table $table >/dev/null 2>&1; then
+			nft delete table $table && say "removed nft table $table"
 		fi
 	done
 fi

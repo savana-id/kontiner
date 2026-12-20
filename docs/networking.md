@@ -210,6 +210,8 @@ redis-cli -h 127.0.0.1 -p 30379 ping      # from the worker host
 redis-cli -h <worker-address> -p 30379 ping   # from the LAN
 ```
 
+The worker also makes the kernel forget finished NodePort connections after a few seconds instead of up to two minutes (nftables table `inet kontiner_ct`), so many short connections do not fill the host's connection tracking table. Open connections and other traffic keep the host's timeouts. If the kernel does not support this, the worker logs it and NodePorts work with the host's timeouts.
+
 The NodePort proxy is the only path from the host, or from another Box, to an internal IP: its connections carry a packet mark the firewall allows. Instances of other Boxes can also reach a NodePort through the worker's address, because that is the same as access from outside.
 
 If the host runs ufw, the NodePort must be allowed too, for example `ufw allow 30080/tcp`, or install the worker with `--open-nodeports`.

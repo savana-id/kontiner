@@ -47,7 +47,7 @@ value in each row is bold.
 | Recover from a crash right after a deploy | **1.09 s** | 1.99 s | 1.61 s |
 | Recover from a crash after 2 quiet minutes | **1.13 s** | 1.76 s | 1.65 s |
 | HTTP requests/s, kept-open connections | 20,937 | 14,676 | **27,579** |
-| HTTP requests/s, new connection each time | 6,227 | 4,664 | **9,170** |
+| HTTP requests/s, new connection each time | 6,136 | 4,664 | **9,170** |
 | Orchestrator memory, no containers | **74.4 MiB** | 154 MiB | 666 MiB |
 | Orchestrator CPU, no containers (% of a core) | 2.00% | **0.50%** | 4.70% |
 
@@ -59,8 +59,6 @@ container more often than the once a second set for the others, which explains
 much of its lead in rollouts.
 
 This is a single node on a laptop, so it says nothing about larger clusters.
-Under sustained new connections Kontiner's NodePort proxy filled the VM's
-connection-tracking table and throughput collapsed; Swarm and k3s kept going.
 [Method, caveats, and how to run it](scripts/bench/README.md).
 
 ## Quick start

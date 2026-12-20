@@ -30,6 +30,7 @@ type Network struct {
 	plan      Plan // last applied; zero until the first
 	hostKey   string
 	fwKey     string
+	trackKey  string            // tracking ruleset last loaded
 	local     map[string]member // instance ID -> its address and Box, on this worker
 	gateway   netip.Addr
 	stopDNS   context.CancelFunc
@@ -103,6 +104,8 @@ func (n *Network) Apply(ctx context.Context, p Plan) error {
 		}
 	}
 	n.plan = p
+	ports := append(append([]NodePort(nil), p.NodePorts...), p.HostPorts...)
+	n.syncTrackingLocked(ctx, ports)
 	if err := n.syncFirewallLocked(ctx); err != nil {
 		return errors.Join(hostErr, err)
 	}
@@ -124,7 +127,7 @@ func (n *Network) Apply(ctx context.Context, p Plan) error {
 			}
 		}()
 	}
-	return errors.Join(hostErr, n.proxy.Sync(append(append([]NodePort(nil), p.NodePorts...), p.HostPorts...)))
+	return errors.Join(hostErr, n.proxy.Sync(ports))
 }
 
 // boxes is the Box membership the firewall and DNS enforce: the master's

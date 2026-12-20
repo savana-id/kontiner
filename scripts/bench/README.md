@@ -18,7 +18,7 @@ recovery is 2 runs, new connections and footprint are 1.
 | Recover from a crash right after a deploy | **1.09 s** | 1.99 s | 1.61 s |
 | Recover from a crash after 2 quiet minutes | **1.13 s** | 1.76 s | 1.65 s |
 | HTTP requests/s, kept-open connections | 20,937 | 14,676 | **27,579** |
-| HTTP requests/s, new connection each time | 6,227 | 4,664 | **9,170** |
+| HTTP requests/s, new connection each time | 6,136 | 4,664 | **9,170** |
 | Orchestrator memory, no containers | **74.4 MiB** | 154 MiB | 666 MiB |
 | Orchestrator CPU, no containers (% of a core) | 2.00% | **0.50%** | 4.70% |
 | HTTP 99th percentile latency, kept-open | 10.6 ms | 14.6 ms | **9.57 ms** |
@@ -36,10 +36,11 @@ Read these with care:
   repair in a row, then doubles the wait up to 2 minutes.
 - **HTTP runs share the VM's 4 CPUs** with `wrk` and nginx: compare the columns,
   not the absolute numbers.
-- **New connections:** only the first 6 s run counts. Through Kontiner's NodePort
-  proxy the VM's `nf_conntrack` table (65,536) fills up and later runs fall
-  below 20 requests/s. Rollouts in the next minutes are slower too (one took
-  40 s). Swarm and k3s did not collapse.
+- **New connections:** the first run counts. Kontiner's row was measured again
+  after the worker began to shorten connection tracking of finished NodePort
+  connections; four 5 s runs in a row gave 6,136, 6,131, 4,988, and 6,200
+  requests/s. Before that, the VM's `nf_conntrack` table (65,536) filled up and
+  the third run fell to 10. The other rows are from the build before this change.
 - k3s runs without Traefik, metrics-server, servicelb, and local-storage. Swarm
   uses `--update-monitor 1s` (default 5s), which adds at least 1 s per replica.
 - Kontiner has `scaling.mode: manual`; its default autoscaler changes the count.

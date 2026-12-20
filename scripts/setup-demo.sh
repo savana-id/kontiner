@@ -256,6 +256,7 @@ remove_network() {
 	fi
 	sudo nft delete table inet kontiner 2>/dev/null || true
 	sudo nft delete table bridge kontiner 2>/dev/null || true
+	sudo nft delete table inet kontiner_ct 2>/dev/null || true
 	sudo ip route flush proto 201 2>/dev/null || true
 	if sudo iptables -n -L DOCKER-USER >/dev/null 2>&1; then
 		for d in -s -d; do
