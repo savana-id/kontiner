@@ -50,7 +50,7 @@ func runNetAttach(args []string, stdin io.Reader, stderr io.Writer) int {
 
 // newPodNetwork opens the worker's instance network; runc runs this very
 // binary as the hook.
-func newPodNetwork(ctx context.Context, dataDir string, log io.Writer) (*podnet.Network, error) {
+func newPodNetwork(ctx context.Context, dataDir, nodePortMode string, log io.Writer) (*podnet.Network, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, fmt.Errorf("network hook: %w", err)
@@ -59,5 +59,5 @@ func newPodNetwork(ctx context.Context, dataDir string, log io.Writer) (*podnet.
 		return nil, fmt.Errorf("network hook: %w", err)
 	}
 	return podnet.New(ctx, podnet.Options{Dir: filepath.Join(dataDir, "net"), HookBinary: self,
-		Upstreams: podnet.HostResolvers("/etc/resolv.conf"), Log: log})
+		Upstreams: podnet.HostResolvers("/etc/resolv.conf"), Log: log, NodePortMode: nodePortMode})
 }

@@ -292,6 +292,7 @@ func runAgent(args []string, stdout, stderr io.Writer) int {
 	allowNonBtrfs := fs.Bool("allow-non-btrfs", false, "lab/dev only: start with the data dir on a non-btrfs filesystem (volumes are plain directories; no snapshots or moves)")
 	userNS := fs.Bool("userns", true, "run workloads in a user namespace (container 0-65535 = host 100000-165535)")
 	network := fs.Bool("network", true, "connected mode: give every instance an internal IP on the kontiner0 bridge, internal DNS, and NodePorts")
+	nodePortMode := fs.String("nodeport-mode", podnet.NodePortProxy, "how NodePort connections reach instances: proxy (through this worker, trying the next instance when one does not answer) or kernel (forwarded by nftables: faster, but ufw treats them as routed traffic)")
 	boxesDir := fs.String("boxes", "", "standalone mode: directory of Box manifests to run (default <data-dir>/boxes)")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -331,7 +332,7 @@ func runAgent(args []string, stdout, stderr io.Writer) int {
 	}
 	var pn *podnet.Network
 	if connected && *network {
-		if pn, err = newPodNetwork(ctx, *dataDir, stdout); err != nil {
+		if pn, err = newPodNetwork(ctx, *dataDir, *nodePortMode, stdout); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}

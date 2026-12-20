@@ -10,12 +10,17 @@ Every orchestrator is timed by the same code. "Running" and "replaced"
 come from /proc, "serving" from HTTP on the NodePort, and "ready" from the
 orchestrator's own API, so no tool's --wait semantics leak into the numbers.
 """
-import json, os, re, signal, statistics, subprocess, sys, time, urllib.request
+import json, os, re, signal, socket, statistics, subprocess, sys, time, urllib.request
 
 ORCH, IMAGE = sys.argv[1], sys.argv[2]
 MODE = sys.argv[3]
 CYCLES = int(sys.argv[4]) if len(sys.argv) > 4 else 3
-N, PORT, URL = 10, 30080, "http://127.0.0.1:30080/"
+N, PORT = 10, 30080
+# The node's address, as clients use it: some orchestrators forward loopback
+# connections differently.
+_s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+_s.connect(("1.1.1.1", 53))  # UDP: picks the route, sends nothing
+URL = f"http://{_s.getsockname()[0]}:{PORT}/"
 
 
 def sh(cmd, stdin=None, check=True):

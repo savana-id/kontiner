@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -338,10 +339,12 @@ func newTestNetwork(t *testing.T, r *fakeRunner) (*Network, *string) {
 func (f *fakeRunner) lastFirewall() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.stdin) == 0 {
-		return ""
+	for _, s := range slices.Backward(f.stdin) {
+		if strings.Contains(s, "table bridge kontiner") {
+			return s
+		}
 	}
-	return f.stdin[len(f.stdin)-1]
+	return ""
 }
 
 func TestNetworkAttachAndApply(t *testing.T) {

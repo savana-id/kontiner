@@ -4,6 +4,7 @@
 set -euo pipefail
 case ${1:?usage: setup.sh kt|swarm|k3s} in
 kt)
+	sysctl -qw net.ipv4.ip_forward=1 # as install requires
 	mkdir -p /var/lib/kontiner /root/m
 	if [[ ! -f /var/lib/kontiner.img ]]; then
 		# Same layout install.sh creates on a host without Btrfs.
@@ -23,7 +24,7 @@ kt)
 			--token "$(awk '/^enrollment token/ {print $NF}' <<<"$out")" \
 			--ca-sha256 "$(awk '/^cluster CA:/ {print $3}' <<<"$out")" >/dev/null
 	fi
-	systemd-run -q --unit=kt-worker -p Delegate=yes -p KillMode=process kt worker run --sync-interval "${KT_SYNC:-2s}"
+	systemd-run -q --unit=kt-worker -p Delegate=yes -p KillMode=process kt worker run --sync-interval "${KT_SYNC:-2s}" --nodeport-mode "${KT_NODEPORTS:-proxy}"
 	for _ in $(seq 100); do kt get nodes 2>/dev/null | grep -q ' Ready' && break; sleep 0.3; done
 	kt get nodes
 	;;

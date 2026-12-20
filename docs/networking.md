@@ -212,6 +212,18 @@ redis-cli -h <worker-address> -p 30379 ping   # from the LAN
 
 The worker also makes the kernel forget finished NodePort connections after a few seconds instead of up to two minutes (nftables table `inet kontiner_ct`), so many short connections do not fill the host's connection tracking table. Open connections and other traffic keep the host's timeouts. If the kernel does not support this, the worker logs it and NodePorts work with the host's timeouts.
 
+During a rolling update a NodePort sends connections to every ready instance, old and new, each on the target port of its own revision, so it keeps answering throughout.
+
+#### Faster NodePorts: kernel mode
+
+By default the worker process itself forwards every NodePort connection. With `kt worker run --nodeport-mode kernel`, nftables forwards them in the kernel instead (table `inet kontiner_nat`), which is faster. In both modes connections go to the ready instances in turn and instances see the worker as the client. The differences:
+
+- **Host firewall.** ufw sees forwarded connections as *routed* traffic, not incoming. The `ufw route allow out on kontiner0` rule that `install.sh` adds therefore opens **every NodePort**, even ones `ufw allow` never opened. Use kernel mode only where every NodePort may be reached, or restrict them outside the host.
+- **A crashed instance.** The proxy tries the next instance when one does not answer. The kernel does not: connections to an instance that just crashed fail until the worker takes it out, normally within a second. An instance stopped by an update is taken out first.
+- **`net.ipv4.ip_forward` must be 1.** Otherwise the worker reports it and the proxy keeps the ports.
+
+Loopback (`127.0.0.1`), IPv6, and the ingress controller's host ports always use the proxy.
+
 The NodePort proxy is the only path from the host, or from another Box, to an internal IP: its connections carry a packet mark the firewall allows. Instances of other Boxes can also reach a NodePort through the worker's address, because that is the same as access from outside.
 
 If the host runs ufw, the NodePort must be allowed too, for example `ufw allow 30080/tcp`, or install the worker with `--open-nodeports`.

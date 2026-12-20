@@ -18,7 +18,8 @@ const TrackingTable = "kontiner_ct"
 // new connections a second would fill the table, and the kernel then drops
 // packets of every new connection on the host. Finished connections of
 // the proxy are forgotten after seconds instead; open ones, and all other
-// traffic, keep the host's timeouts.
+// traffic, keep the host's timeouts. Connections the kernel forwards itself
+// (ForwardRuleset) carry the mark and are treated the same.
 //
 // It is a table of its own because the firewall's tables are replaced
 // whenever an instance comes or goes.
@@ -48,8 +49,13 @@ func TrackingRuleset(ports []int) string {
 		ct state new fib daddr type local tcp dport @ports meta nfproto ipv4 ct timeout set "proxied4"
 		ct state new fib daddr type local tcp dport @ports meta nfproto ipv6 ct timeout set "proxied6"
 	}
+	chain forward {
+		type filter hook forward priority filter - 1; policy accept;
+		ct state new meta l4proto tcp ct mark %[3]d ct timeout set "proxied4"
+	}
 	chain output {
 		type filter hook output priority filter - 1; policy accept;
+		ct state new meta l4proto tcp ct mark %[3]d ct timeout set "proxied4"
 		ct state new meta l4proto tcp meta mark %[3]d ct timeout set "proxied4"
 		ct state new fib daddr type local tcp dport @ports meta nfproto ipv4 ct timeout set "proxied4"
 		ct state new fib daddr type local tcp dport @ports meta nfproto ipv6 ct timeout set "proxied6"

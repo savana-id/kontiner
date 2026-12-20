@@ -63,6 +63,7 @@ type Firewall struct {
 	Boxes       map[string][]string // Box -> its instances' addresses, cluster-wide
 	Ingress     *IngressAccess      // the ingress controller's way to the backends
 	Shared      []SharedService     // Services other Boxes may reach
+	KernelPorts bool                // the kernel forwards NodePorts to instances
 }
 
 // key identifies a firewall, so an unchanged one is not reloaded.
@@ -82,6 +83,8 @@ func (f Firewall) key() string { return Ruleset(f) }
 //     directly or through the IP-in-IP tunnel, which accepts packets only
 //     from them;
 //   - instances reach other networks through masquerade;
+//   - connections the kernel forwards from a NodePort reach instances, if
+//     it does (KernelPorts);
 //   - nothing else opens connections to instances: not this host (except
 //     the marked NodePort proxy), not other networks.
 func Ruleset(f Firewall) string {
@@ -132,6 +135,10 @@ func Ruleset(f Firewall) string {
 	if len(peers) > 0 {
 		elements = "\n\t\telements = { " + strings.Join(peers, ", ") + " }"
 	}
+	kernel := ""
+	if f.KernelPorts {
+		kernel = fmt.Sprintf("\t\tct mark %d ct status dnat ip daddr %s accept\n", ProxyMark, f.ClusterCIDR)
+	}
 	c := f.ClusterCIDR
 	return fmt.Sprintf(`table inet kontiner
 delete table inet kontiner
@@ -149,14 +156,14 @@ table inet kontiner {
 		iifname "%[7]s" ip saddr != %[1]s drop
 		ip daddr %[1]s ct state established,related accept
 		ip saddr @peers ip daddr %[2]s accept
-%[6]s		ip daddr %[1]s drop
+%[6]s%[8]s		ip daddr %[1]s drop
 	}
 	chain output {
 		type filter hook output priority filter; policy accept;
 		ip daddr %[1]s ct state established,related accept
 		fib daddr type local accept
 		meta mark %[3]d ip daddr %[1]s accept
-		ip daddr %[1]s drop
+%[8]s		ip daddr %[1]s drop
 	}
 	chain postrouting {
 		type nat hook postrouting priority srcnat; policy accept;
@@ -172,7 +179,7 @@ table bridge kontiner {
 %[6]s		ip saddr %[1]s ip daddr %[1]s drop
 	}
 }
-`, c, f.Subnet, ProxyMark, elements, sets.String(), sameBox.String(), Tunnel)
+`, c, f.Subnet, ProxyMark, elements, sets.String(), sameBox.String(), Tunnel, kernel)
 }
 
 // sharedAccess lists the firewall elements of the shared Services: open
