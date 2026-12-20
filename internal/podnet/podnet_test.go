@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -300,7 +301,7 @@ func TestAttachCleansUpOnFailure(t *testing.T) {
 	}
 	joined := strings.Join(r.calls, "\n")
 	for _, want := range []string{
-		"ip link add kv0011223344 type veth peer name kp0011223344",
+		"ip link add kv0011223344 type veth peer name kp0011223344 address 0a:58:0a:58:01:02",
 		"ip link set kp0011223344 netns 4242",
 		"nsenter --net=/proc/4242/ns/net ip addr add 10.88.1.2/24 dev eth0",
 		"nsenter --net=/proc/4242/ns/net ip route add default via 10.88.1.1",
@@ -338,10 +339,12 @@ func newTestNetwork(t *testing.T, r *fakeRunner) (*Network, *string) {
 func (f *fakeRunner) lastFirewall() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.stdin) == 0 {
-		return ""
+	for _, s := range slices.Backward(f.stdin) {
+		if strings.Contains(s, "table bridge kontiner") {
+			return s
+		}
 	}
-	return f.stdin[len(f.stdin)-1]
+	return ""
 }
 
 func TestNetworkAttachAndApply(t *testing.T) {

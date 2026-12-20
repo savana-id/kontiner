@@ -732,8 +732,8 @@ func TestApplyProvisionUnschedulable(t *testing.T) {
 }
 
 // After an agent restart cleans up every instance of a Box outside any
-// operation, the controller re-applies the Box by itself once the backoff
-// has passed, so the Box comes back without an operator.
+// operation, the controller re-applies the Box by itself at once, so the Box
+// comes back without an operator.
 func TestRepairAfterAgentRestart(t *testing.T) {
 	l := newLab(t, node("a", 2000))
 	l.until(l.apply("1", 2).ID, nil)
@@ -742,11 +742,6 @@ func TestRepairAfterAgentRestart(t *testing.T) {
 		l.lost[id] = true
 	}
 	l.workers()
-	l.step()
-	ops, _ := l.m.Operations.List()
-	if len(ops) != 1 {
-		t.Fatalf("repaired within the backoff: %d operations", len(ops))
-	}
 	st, err := l.m.GetBoxStatus("shop")
 	if err != nil {
 		t.Fatal(err)
@@ -756,7 +751,8 @@ func TestRepairAfterAgentRestart(t *testing.T) {
 			t.Errorf("status after the instances failed: %s %s %s %q", mem.Kind, mem.Name, mem.Phase, mem.Reason)
 		}
 	}
-	l.now = l.now.Add(RepairBackoff)
+	start := l.now
+	var ops []operation.Operation
 	var repair operation.Operation
 	for i := 0; i < 80 && repair.ID == ""; i++ {
 		l.step()
@@ -769,6 +765,9 @@ func TestRepairAfterAgentRestart(t *testing.T) {
 	}
 	if repair.ID == "" {
 		t.Fatal("no repair operation")
+	}
+	if d := repair.CreatedAt.Sub(start); d >= RepairDelay {
+		t.Errorf("the first repair waited %s", d)
 	}
 	op := l.until(repair.ID, nil)
 	byRev, r, _ := l.count()
@@ -785,6 +784,42 @@ func TestRepairAfterAgentRestart(t *testing.T) {
 	ops, _ = l.m.Operations.List()
 	if len(ops) != 2 {
 		t.Errorf("%d operations after a healthy repair", len(ops))
+	}
+}
+
+// Repairs in a row wait longer each time, up to RepairBackoff; a deploy or a
+// long healthy stretch starts over, and an unsuccessful operation gets the
+// whole wait.
+func TestRepairWait(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	// ops builds a history, newest first, from callers oldest first, each gap apart.
+	ops := func(gap time.Duration, callers ...string) []operation.Operation {
+		var out []operation.Operation
+		for i, c := range callers {
+			at := t0.Add(time.Duration(i) * gap)
+			out = append([]operation.Operation{{Caller: c, Phase: operation.Succeeded, CreatedAt: at, UpdatedAt: at}}, out...)
+		}
+		return out
+	}
+	const u, r, s = "kontiner:operators/alice", RepairCaller, AutoscalerCaller
+	failed := ops(time.Minute, u, r)
+	failed[0].Phase = operation.Failed
+	for name, c := range map[string]struct {
+		ops  []operation.Operation
+		want time.Duration
+	}{
+		"after a deploy":         {ops(time.Minute, u), 0},
+		"second":                 {ops(time.Minute, u, r), 10 * time.Second},
+		"third":                  {ops(time.Minute, u, r, r), 20 * time.Second},
+		"capped":                 {ops(time.Minute, u, r, r, r, r, r, r, r), RepairBackoff},
+		"deploy starts over":     {ops(time.Minute, u, r, r, r, u), 0},
+		"healthy starts over":    {ops(RepairReset, u, r, r, r), 10 * time.Second},
+		"autoscaling is ignored": {ops(time.Minute, u, r, s, r, s), 20 * time.Second},
+		"failed":                 {failed, RepairBackoff},
+	} {
+		if got := repairWait(c.ops); got != c.want {
+			t.Errorf("%s: wait %s, want %s", name, got, c.want)
+		}
 	}
 }
 

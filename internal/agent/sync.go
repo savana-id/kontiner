@@ -2,8 +2,10 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"sort"
 	"time"
 
@@ -66,6 +68,20 @@ type MasterAPI interface {
 	ReportInstances(ctx context.Context, r api.InstanceReport) (api.InstanceReportResult, error)
 }
 
+// ChangeWatcher is a MasterAPI that can wait for changes (Master).
+type ChangeWatcher interface {
+	Changes(ctx context.Context, since uint64) (uint64, error)
+}
+
+// ChangeSource is an Executor that signals when an instance changes phase.
+type ChangeSource interface {
+	Changed() <-chan struct{}
+}
+
+// minSyncGap separates syncs that changes trigger, so a burst of them
+// (ten instances starting) takes a few rounds, not one each.
+const minSyncGap = 100 * time.Millisecond
+
 // Syncer keeps this node in step with the master: heartbeat, assignments,
 // instance statuses. While the master is unreachable, running instances
 // keep running; when the master says the node is fenced, every instance is
@@ -97,6 +113,11 @@ type Syncer struct {
 	// CPU, when set, adds each running instance's CPU use to its report.
 	CPU CPUSource
 
+	// cpuAt and cpuLast keep CPU samples at least Interval apart: the use
+	// over the short time between two triggered syncs is mostly noise.
+	cpuAt   map[string]time.Time
+	cpuLast map[string]*float64
+
 	epoch uint64
 	// cpEpoch is the control-plane epoch of the latest assignment list.
 	cpEpoch int64
@@ -104,16 +125,26 @@ type Syncer struct {
 	fenced  bool
 }
 
-// Run syncs every Interval until ctx is cancelled.
+// Run syncs every Interval, and soon after a change on the master or in a
+// local instance, until ctx is cancelled.
 func (s *Syncer) Run(ctx context.Context) error {
 	if s.Interval <= 0 {
 		s.Interval = 2 * time.Second
 	}
 	t := time.NewTicker(s.Interval)
 	defer t.Stop()
+	remote := make(chan struct{}, 1)
+	if w, ok := s.API.(ChangeWatcher); ok {
+		go watchChanges(ctx, w, remote)
+	}
+	var local <-chan struct{}
+	if c, ok := s.Exec.(ChangeSource); ok {
+		local = c.Changed()
+	}
 	last := "\x00" // log the first round, success or not
 	for {
 		msg := ""
+		synced := time.Now()
 		if err := s.Sync(ctx); err != nil {
 			msg = err.Error()
 		}
@@ -129,6 +160,47 @@ func (s *Syncer) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
+			continue
+		case <-remote:
+		case <-local:
+		}
+		if wait := minSyncGap - time.Since(synced); wait > 0 { // let the rest of a burst arrive
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(wait):
+			}
+		}
+	}
+}
+
+// watchChanges signals wake whenever the master reports a change. A master
+// without the route (older than this agent) is asked again only rarely: the
+// sync interval covers for it.
+func watchChanges(ctx context.Context, w ChangeWatcher, wake chan<- struct{}) {
+	delay, since := time.Second, uint64(0)
+	for ctx.Err() == nil {
+		v, err := w.Changes(ctx, since)
+		if err != nil {
+			var ae *APIError
+			if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+				delay = time.Minute
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(delay):
+			}
+			delay = min(2*delay, time.Minute)
+			continue
+		}
+		delay = time.Second
+		if v != since {
+			since = v
+			select {
+			case wake <- struct{}{}:
+			default: // a sync is due already
+			}
 		}
 	}
 }
@@ -305,6 +377,12 @@ func (s *Syncer) statuses(items []master.Assignment) []master.InstanceStatus {
 	}
 	if s.CPU != nil {
 		s.CPU.Retain(live)
+		for id := range s.cpuAt {
+			if !live[id] {
+				delete(s.cpuAt, id)
+				delete(s.cpuLast, id)
+			}
+		}
 	}
 	return out
 }
@@ -329,11 +407,17 @@ func (s *Syncer) cpu(a master.Assignment, st ExecStatus, live map[string]bool) *
 		return nil
 	}
 	live[a.InstanceID] = true
-	cores, ok := s.CPU.CPUCores(a.InstanceID)
-	if !ok {
-		return nil
+	if at, ok := s.cpuAt[a.InstanceID]; ok && time.Since(at) < s.Interval*9/10 {
+		return s.cpuLast[a.InstanceID]
 	}
-	return &cores
+	if s.cpuAt == nil {
+		s.cpuAt, s.cpuLast = map[string]time.Time{}, map[string]*float64{}
+	}
+	s.cpuAt[a.InstanceID], s.cpuLast[a.InstanceID] = time.Now(), nil
+	if cores, ok := s.CPU.CPUCores(a.InstanceID); ok {
+		s.cpuLast[a.InstanceID] = &cores
+	}
+	return s.cpuLast[a.InstanceID]
 }
 
 // fence stops every local instance: the master has taken this node's work

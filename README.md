@@ -33,6 +33,38 @@ Latest release: [**v0.1.29**](https://github.com/savana-id/kontiner/releases/tag
 
 See the [design](DESIGN.md), the [operator guide](docs/README.md), and the [task list](tasks.md).
 
+## Benchmark
+
+Kontiner against Docker Swarm and k3s on one node, 20 December 2026. The best
+value in each row is bold.
+
+| | Kontiner | Docker Swarm | k3s |
+|---|---|---|---|
+| Deploy 1 replica | **0.51 s** | 1.56 s | 2.23 s |
+| Scale 1 to 10 | **1.69 s** | 2.43 s | 2.31 s |
+| Rolling update of 10 | **7.17 s** | 18.8 s | 10.2 s |
+| Delete 10 | **0.21 s** | 3.26 s | 0.30 s |
+| Recover from a crash right after a deploy | **1.10 s** | 2.00 s | 1.46 s |
+| Recover from a crash after 2 quiet minutes | **1.12 s** | 1.77 s | 1.66 s |
+| HTTP requests/s, new connection each time | **10,730** | 6,313 | 9,067 |
+| Orchestrator memory, no containers | **143 MiB** | 162 MiB | 685 MiB |
+| Orchestrator CPU, no containers (% of a core) | 2.40% | **0.80%** | 4.90% |
+
+Each ran in its own identical VM (4 vCPU, 3 GiB) with the same nginx image; the
+speed tests ran one VM at a time. Values are medians of three runs; crash
+recovery is two runs, memory and CPU are one. Kontiner is built from source with
+changes newer than the latest release. It checks a starting container more often
+than the once a second set for the others, which explains much of its lead in
+rollouts.
+
+Kontiner has the kernel forward web traffic to the containers, as k3s does. Web
+traffic is measured with a new connection for every request. These numbers are
+for a server without a firewall: with one such as ufw, Kontiner forwards web
+traffic [another, slower way](docs/networking.md#nodeport-modes-kernel-and-proxy).
+
+This is a single node on a laptop, so it says nothing about larger clusters.
+[Method, caveats, and how to run it](scripts/bench/README.md).
+
 ## Quick start
 
 Three steps: the master, a worker node, then the CLI on your own machine. Every

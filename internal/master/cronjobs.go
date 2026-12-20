@@ -312,6 +312,7 @@ func (c *cronCtl) release(id string) error {
 		if err != nil {
 			return err
 		}
+		c.m.changes.bump()
 		c.all[id], c.revs[id] = a, rev
 		return nil
 	}

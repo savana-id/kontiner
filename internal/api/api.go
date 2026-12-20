@@ -18,6 +18,7 @@
 //	POST /api/v1/enrollment-tokens         operator                   issue a join token
 //	GET  /api/v1/operations/{id}           operator
 //	GET  /api/v1/nodes/{name}/assignments  worker (own node, unfenced) what to run
+//	GET  /api/v1/nodes/{name}/changes      worker (own node)       long poll for a change to sync
 //	POST /api/v1/nodes/{name}/instances    worker (own node, unfenced) instance statuses
 //	GET  /api/v1/operations/{id}/result    operator                   CI view (deploy.Result)
 //	POST /api/v1/operations/{id}/abort     operator
@@ -141,6 +142,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/enrollment-tokens", s.require(s.createToken, ca.RoleOperator))
 	mux.HandleFunc("GET /api/v1/operations/{id}", s.requireID(s.getOperation, ca.RoleOperator, ca.RoleDeployer))
 	mux.HandleFunc("GET /api/v1/nodes/{name}/assignments", s.requireID(s.nodeAssignments, ca.RoleWorker))
+	mux.HandleFunc("GET /api/v1/nodes/{name}/changes", s.requireID(s.nodeChanges, ca.RoleWorker))
 	mux.HandleFunc("POST /api/v1/nodes/{name}/instances", s.requireID(s.reportInstances, ca.RoleWorker))
 	mux.HandleFunc("POST /api/v1/nodes/{name}/volume-state", s.requireID(s.volumeState, ca.RoleWorker))
 	mux.HandleFunc("GET /api/v1/operations/{id}/result", s.requireID(s.operationResult, ca.RoleOperator, ca.RoleDeployer))

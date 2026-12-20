@@ -554,6 +554,7 @@ grep -q '^disable --now kontiner-master.service$' "$host_dir/calls" || fail "mas
 grep -q '^runc delete c-1$' "$host_dir/calls" && grep -q '^runc delete c-2$' "$host_dir/calls" || fail 'containers not removed'
 [ ! -e "$host_dir/cgroup/kontiner" ] && [ ! -e "$host_dir/cgroup/kontiner-bootstrap" ] || fail 'cgroups left'
 grep -q '^nft delete table inet kontiner$' "$host_dir/calls" && grep -q '^nft delete table bridge kontiner$' "$host_dir/calls" &&
+	grep -q '^nft delete table inet kontiner_ct$' "$host_dir/calls" && grep -q '^nft delete table inet kontiner_nat$' "$host_dir/calls" &&
 	grep -q '^ip link delete kontiner0$' "$host_dir/calls" || fail 'network not removed'
 [ -z "$(ls -A "$host_dir/units")" ] && [ ! -e "$host_dir/bin/kt" ] || fail "units or binary left: $(ls -R "$host_dir/units")"
 [ -e "$data/volume-data" ] && [ -e "$data.img" ] && [ -f "$host_dir/config/master.env" ] || fail 'default uninstall removed data'

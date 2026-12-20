@@ -381,3 +381,35 @@ func TestNetworkPlanSharedService(t *testing.T) {
 		}
 	}
 }
+
+// During a rolling update the NodePort keeps sending to the old instances,
+// on the port of their own revision, while new ones take over.
+func TestNodePortServesThroughUpdate(t *testing.T) {
+	l := newLab(t, node("a", 4000))
+	if op := l.until(l.applyDoc(web("shop", "")).ID, nil); op.Phase != operation.Succeeded {
+		t.Fatalf("apply: %s %s", op.Phase, op.Reason)
+	}
+	endpoints := func() []string {
+		t.Helper()
+		p, err := l.m.NetworkPlan("a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.NodePorts[0].Endpoints
+	}
+	before := endpoints()
+	op := l.applyDoc(strings.NewReplacer("web:1", "web:2", "targetPort: 8080", "targetPort: 9090").Replace(web("shop", "")))
+	if got := endpoints(); len(before) != 2 || !reflect.DeepEqual(got, before) {
+		t.Errorf("endpoints right after the update began: %v, want the old %v", got, before)
+	}
+	if op := l.until(op.ID, func() {
+		if len(endpoints()) == 0 {
+			t.Error("no endpoint during the update")
+		}
+	}); op.Phase != operation.Succeeded {
+		t.Fatalf("update: %s %s", op.Phase, op.Reason)
+	}
+	if got := endpoints(); len(got) != 2 || !strings.HasSuffix(got[0], ":9090") || !strings.HasSuffix(got[1], ":9090") {
+		t.Errorf("endpoints after the update %v", got)
+	}
+}

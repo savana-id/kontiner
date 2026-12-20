@@ -59,6 +59,9 @@ const (
 	DefaultStopGrace = 10 * time.Second
 	DefaultPids      = 4096
 	killWait         = 10 * time.Second
+	// firstProbeWait separates the first two readiness probes; each later
+	// wait is half as long again, up to Config.ProbeInterval.
+	firstProbeWait = 50 * time.Millisecond
 )
 
 // Config wires an Executor.
@@ -75,7 +78,8 @@ type Config struct {
 	// without a user namespace.
 	UserNS    *runtime.IDMap
 	StopGrace time.Duration
-	// ProbeInterval is the readiness probe period (default 1s).
+	// ProbeInterval is the longest wait between readiness probes (default
+	// 1s); a starting instance is probed more often.
 	ProbeInterval time.Duration
 	// Probe defaults to an HTTP GET from inside the container's network
 	// namespace.
@@ -109,7 +113,9 @@ type Executor struct {
 	cfg  Config
 	mu   sync.Mutex
 	inst map[string]*inst
-	cpu  *cgroupstat.Sampler
+	// changed holds a token while a phase change waits to be reported.
+	changed chan struct{}
+	cpu     *cgroupstat.Sampler
 	// mem holds each instance's memory use at its latest CPU sample.
 	memMu sync.Mutex
 	mem   map[string]uint64
@@ -168,7 +174,7 @@ func New(cfg Config) *Executor {
 	if cfg.Log == nil {
 		cfg.Log = io.Discard
 	}
-	return &Executor{cfg: cfg, inst: map[string]*inst{}, cpu: cgroupstat.NewSampler(), mem: map[string]uint64{}}
+	return &Executor{cfg: cfg, inst: map[string]*inst{}, changed: make(chan struct{}, 1), cpu: cgroupstat.NewSampler(), mem: map[string]uint64{}}
 }
 
 // CPUCores implements agent.CPUSource from the instance's cgroup.
@@ -334,6 +340,17 @@ func (e *Executor) Instances() []agent.ExecStatus {
 	return out
 }
 
+// Changed signals that an instance became running, ready, stopped, or failed
+// since the last receive (agent.ChangeSource).
+func (e *Executor) Changed() <-chan struct{} { return e.changed }
+
+func (e *Executor) signal() {
+	select {
+	case e.changed <- struct{}{}:
+	default:
+	}
+}
+
 func (e *Executor) set(in *inst, f func(*agent.ExecStatus)) {
 	e.mu.Lock()
 	f(&in.st)
@@ -357,6 +374,7 @@ func (e *Executor) run(ctx context.Context, in *inst) {
 		} else if err = cmd.Start(); err == nil {
 			in.started = true
 			in.st.Phase = instance.PhaseRunning
+			e.signal()
 			in.st.Reason = ""
 			in.logs = logs
 			in.event("started: image %s, revision %d, on %s", in.a.Image, in.a.RevisionNum, in.a.Node)
@@ -459,6 +477,7 @@ func (e *Executor) finish(in *inst, exit *instance.ExitStatus, startErr error) {
 		fmt.Fprintf(e.cfg.Log, "executor: %s teardown: %v\n", in.a.InstanceID, cerr)
 	}
 	in.st.Reason = withNote(in.reason, cerr)
+	e.signal()
 }
 
 // withNote adds the teardown note to a reason while teardown is incomplete.
@@ -912,18 +931,18 @@ func (e *Executor) readiness(ctx context.Context, in *inst) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(20 * time.Millisecond):
 		}
 	}
 	if p := in.a.Spec.Readiness; p != nil {
 		get := instance.HTTPGet{Port: p.Port, Path: p.Path}
-		t := time.NewTicker(e.cfg.ProbeInterval)
-		defer t.Stop()
-		for e.cfg.Probe(ctx, pid, get) != nil {
+		// Most processes listen within a fraction of a second: probe often at
+		// first, then settle at ProbeInterval.
+		for wait := min(firstProbeWait, e.cfg.ProbeInterval); e.cfg.Probe(ctx, pid, get) != nil; wait = min(wait*3/2, e.cfg.ProbeInterval) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-t.C:
+			case <-time.After(wait):
 			}
 		}
 	}
@@ -932,6 +951,7 @@ func (e *Executor) readiness(ctx context.Context, in *inst) {
 	if ctx.Err() == nil && in.st.Phase == instance.PhaseRunning {
 		in.st.Phase, in.st.Ready = instance.PhaseReady, true
 		in.event("ready")
+		e.signal()
 	}
 }
 

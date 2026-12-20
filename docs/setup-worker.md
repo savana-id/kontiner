@@ -153,7 +153,7 @@ The installer runs `kt node join`. The manual steps are in
 ## Connected worker behavior
 
 `worker run` in connected mode:
-- **Sync.** Every `--sync-interval` (default 2s), the agent sends a heartbeat (version, address, disk), fetches its assignments, runs them, and reports instance status.
+- **Sync.** Every `--sync-interval` (default 2s), the agent sends a heartbeat (version, address, disk), fetches its assignments, runs them, and reports instance status. It also syncs right after a change on the master (it long-polls `GET /api/v1/nodes/NAME/changes`) or when a local instance starts, becomes ready, or exits, so the interval only bounds the delay when a wake-up is missed.
 - **Address.** `--advertise` is the address the ingress uses to reach the node. Default: the local IP used to reach the master.
 - **Master unreachable.** Running instances keep running.
 - **Node fenced.** Every instance is stopped, because the master may already be running them elsewhere.
