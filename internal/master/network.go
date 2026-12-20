@@ -122,15 +122,7 @@ func (m *Master) NetworkPlan(node string) (podnet.Plan, error) {
 			if !ok || sv.Spec.Type != manifest.ServiceTypeNodePort {
 				continue
 			}
-			np := podnet.NodePort{Port: port, Box: rec.Name, Service: sv.Name, Endpoints: []string{}}
-			for _, a := range s.all {
-				if a.Box == rec.Name && a.Workload == sv.Spec.Workload && rec.current(a) {
-					if ip := instanceIP(a, s.nodes); ip != "" {
-						np.Endpoints = append(np.Endpoints, netip.AddrPortFrom(netip.MustParseAddr(ip), uint16(sv.Spec.TargetPort)).String())
-					}
-				}
-			}
-			sort.Strings(np.Endpoints)
+			np := podnet.NodePort{Port: port, Box: rec.Name, Service: sv.Name, Endpoints: m.serviceEndpoints(rec, sv, s)}
 			p.NodePorts = append(p.NodePorts, np)
 		}
 	}
@@ -199,15 +191,7 @@ func (m *Master) ingressPlan(p *podnet.Plan, node string, s snapshot) error {
 			if sv.Spec.Type != manifest.ServiceTypeHostPort {
 				continue
 			}
-			hp := podnet.NodePort{Port: sv.Spec.HostPort, Box: rec.Name, Service: sv.Name, Endpoints: []string{}, ProxyProtocol: true}
-			for _, a := range s.all {
-				if a.Box == rec.Name && a.Workload == sv.Spec.Workload && rec.current(a) {
-					if ip := instanceIP(a, s.nodes); ip != "" {
-						hp.Endpoints = append(hp.Endpoints, netip.AddrPortFrom(netip.MustParseAddr(ip), uint16(sv.Spec.TargetPort)).String())
-					}
-				}
-			}
-			sort.Strings(hp.Endpoints)
+			hp := podnet.NodePort{Port: sv.Spec.HostPort, Box: rec.Name, Service: sv.Name, Endpoints: m.serviceEndpoints(rec, sv, s), ProxyProtocol: true}
 			p.HostPorts = append(p.HostPorts, hp)
 		}
 		sort.Slice(p.HostPorts, func(i, j int) bool { return p.HostPorts[i].Port < p.HostPorts[j].Port })
@@ -232,6 +216,42 @@ func (m *Master) ingressPlan(p *podnet.Plan, node string, s snapshot) error {
 	in.Backends = slices.Compact(in.Backends)
 	p.Ingress = in
 	return nil
+}
+
+// serviceEndpoints are the IP:targetPort of the Service's ready instances of
+// any revision, as for an Ingress: old replicas keep serving during a
+// rollout, each on the target port of its own revision.
+func (m *Master) serviceEndpoints(rec BoxRecord, sv manifest.Named[manifest.ServiceSpec], s snapshot) []string {
+	ports := map[int64]int{} // target port by revision; 0 if it had no such Service
+	out := []string{}
+	for _, a := range s.all {
+		if a.Box != rec.Name || a.Workload != sv.Spec.Workload || a.Job != "" {
+			continue
+		}
+		ip := instanceIP(a, s.nodes)
+		if ip == "" {
+			continue
+		}
+		port := sv.Spec.TargetPort
+		if !rec.current(a) {
+			p, ok := ports[a.RevisionNum]
+			if !ok {
+				old, _ := m.BoxRevision(rec.Name, a.RevisionNum)
+				for _, o := range old.Bundle.Services {
+					if o.Name == sv.Name {
+						p = o.Spec.TargetPort
+					}
+				}
+				ports[a.RevisionNum] = p
+			}
+			port = p
+		}
+		if port > 0 {
+			out = append(out, netip.AddrPortFrom(netip.MustParseAddr(ip), uint16(port)).String())
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // instanceIP is the internal address of a ready, running instance that a
