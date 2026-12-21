@@ -1,39 +1,58 @@
 # Desain Kontiner
 
-**Status** — Usulan arsitektur. CLI, API, dan manifest di bawah adalah rancangan.
+**Status** — Design document: the architecture and the reasons behind it. Implementation status per feature is in [tasks.md](tasks.md); how to use what is available is in the [documentation](#documentation).
 
-Kontiner menjalankan aplikasi dalam container Linux, memindahkan workload beserta volume antar-worker, dan memberikan alamat layanan yang stabil. Target awalnya adalah satu master, dua worker Linux, satu NGINX, dan satu operator atau tim yang saling dipercaya. Pemindahan workload stateful dilakukan dengan menghentikan instance sumber dan membuat instance baru di tujuan. Data di volume bernama ikut pindah.
+Kontiner menjalankan aplikasi dalam container Linux, memindahkan workload beserta volume antar-worker, dan memberikan alamat layanan yang stabil. Target awalnya adalah satu master, dua worker Linux, satu Traefik sebagai ingress, dan satu operator atau tim yang saling dipercaya. Pemindahan workload stateful dilakukan dengan menghentikan instance sumber dan membuat instance baru di tujuan. Data di volume bernama ikut pindah.
 
 Bocker menjadi referensi untuk pola cgroup, namespace, bridge/veth, dan snapshot Btrfs. Kontiner menggunakan cgroup v2, bundle OCI, dan `runc` sebagai runtime. [Bocker](https://github.com/p8952/bocker/blob/master/bocker) · [Linux cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) · [runc](https://github.com/opencontainers/runc)
 
+## Documentation
+
+This page is also the entry point to the documentation. The operator guide is in [`docs/`](docs/README.md).
+
+![Kontiner architecture: the control plane on the master host, Node 1 master-worker-node with Traefik and monitoring, Node 2 for applications](docs/images/architecture.svg)
+
+**Getting started**
+
+- [README](README.md): features, architecture, and the [quick start](README.md#quick-start) (master, worker, CLI).
+- [Operator guide](docs/README.md): the full table of contents of `docs/`.
+- [Concepts](docs/concepts.md): the object model: Box, Workload, Revision, Instance, Volume, Service, Ingress, and Operation.
+
+**Installing and running a cluster**
+
+- [Master setup](docs/setup-master.md): the installer, options, the system worker, identities, enrollment tokens, backup and restore.
+- [Worker setup](docs/setup-worker.md): host prerequisites, the installer, and enrollment.
+- [Install from source](docs/install-from-source.md): build `kt`, then install the master, workers, and CLI by hand.
+- [Rolling upgrades](docs/upgrade.md): master/worker version rules, upgrade order, and rollback.
+- [Certificates and rotation](docs/certificates.md): worker identities, automatic renewal, the API, the CA, and public TLS.
+
+**Deploying applications**
+
+- [Deploying a Box](docs/deploy-box.md): manifests, apply, status, logs, `kt exec`, CronJobs, Configs, Secrets, rollback, and delete.
+- [Images from a private registry](docs/private-registry.md): `imagePullSecrets`, node credentials, and ghcr.io from CI.
+- [Deploy from GitHub Actions](README.md#deploy-from-github-actions): deployer identities and the workflow.
+
+**Networking**
+
+- [Networking and Services](docs/networking.md): instance IPs, internal DNS, Box isolation, shared Services, NodePorts, Ingress, and TLS.
+- [Network internals](docs/network-internals.md): the Linux commands underneath (`ip`, network namespaces, veth, routes, IP-in-IP, nftables), and a comparison with Kubernetes.
+
+**Observability and testing**
+
+- [Observability](docs/observability.md): logs (Loki), metrics (Prometheus), and the built-in Grafana dashboards. Extra dashboards are in [`docs/grafana/`](docs/grafana/README.md).
+- [Lab failure tests](docs/testing.md): load balancing, a lost worker, disk pressure, and a lost control plane.
+- [Lab deployment](docs/lab.md): the topology and the steps to build a lab cluster.
+
+**Development and extensions**
+
+- [Go SDK](docs/sdk.md): the public Go client.
+- [Plugin kinds](docs/plugin-kinds.md) and the [plugin list](plugins/README.md): kinds added by plugins, such as the Vault External Secret Operator.
+- [Task list](tasks.md): feature status and acceptance criteria.
+- [Kontiner.pdf](docs/Kontiner.pdf): an introduction deck for infrastructure providers.
+
 ## Control plane dan data plane
 
-```mermaid
-flowchart LR
-    CLI[kt CLI] --> API
-    subgraph Master["Master · control plane"]
-        API[API dan autentikasi]
-        C[Scheduler dan controller]
-        E[(etcd)]
-        API <--> E
-        C <--> E
-    end
-    subgraph Workers["Worker · data plane"]
-        A["Worker A · agent, runc, Btrfs"]
-        B["Worker B · agent, runc, Btrfs"]
-        N[Traefik pada master-worker-node]
-        N --> A
-        N --> B
-        A <-->|Snapshot volume| B
-    end
-    A <-->|Assignment dan status| API
-    B <-->|Assignment dan status| API
-    API -->|Versi konfigurasi rute| N
-    U[Klien publik dan privat] --> N
-    ESO[External Secret Operator Vault] -->|Sinkronisasi Secret| API
-    ESO -->|Baca KV v2| V[Vault opsional]
-    A & B --> R[OCI registry]
-```
+![Kontiner control plane and data plane: you or CI use the kt CLI or GitHub Action against the API server (HTTPS with mTLS). The control plane on the master host holds etcd, the controllers (rollout, cron, repair, autoscale, volume move), the scheduler, and the versioned Ingress routes for Traefik. The data plane has master-worker-node with the system Boxes (monitoring, the Vault External Secret Operator, Traefik) and workers A and B with application Boxes. Every agent receives assignments and reports status over mTLS, runs instances with runc on Btrfs, and pulls images from an OCI registry. End users reach applications through Traefik over HTTPS. Volumes move between workers by stopping the instance, sending the Btrfs snapshot, and starting it on the destination. The operator reads secrets from an optional Vault (KV v2).](docs/images/design-architecture.svg)
 
 | Komponen | Tanggung jawab |
 | --- | --- |
