@@ -18,6 +18,13 @@ The `github.com/savana-id/kontiner/sdk` package is the public Go client for the 
 | `GetOperation(ctx, id)` | `GET /api/v1/operations/{id}` | operator, deployer |
 | `GetBox(ctx, name)`, `GetWorkload(ctx, box, workload)` | `GET /api/v1/boxes/{name}` | operator, deployer |
 | `PatchWorkload`, `SetEnv`, `UnsetEnv`, `SetImage`, `Scale` | `PATCH /api/v1/boxes/{name}/workloads/{workload}` | operator, deployer |
+| `Rollback(ctx, box, toRevision, ActionOptions)` | `POST /api/v1/boxes/{name}/rollback` | operator, deployer |
+| `RestartWorkload(ctx, box, workload, ActionOptions)` | `POST /api/v1/boxes/{name}/workloads/{workload}/restart` | operator, deployer |
+| `DeleteInstance(ctx, id, ActionOptions)` | `DELETE /api/v1/instances/{id}` | operator, deployer |
+| `DeleteBox(ctx, box, ActionOptions)` | `DELETE /api/v1/boxes/{name}` | operator |
+| `AbortOperation(ctx, id, reason)` | `POST /api/v1/operations/{id}/abort` | operator, deployer (its own applies) |
+| `ListInstances(ctx)` | `GET /api/v1/instances` | operator, deployer (its Boxes) |
+| `ListCronJobs(ctx)` | `GET /api/v1/cronjobs` | operator, deployer (its Boxes) |
 | `ListNodes(ctx)` | `GET /api/v1/nodes` | operator |
 
 ## Connecting
@@ -71,6 +78,35 @@ res, err = c.PatchWorkload(ctx, "shop", "web", map[string]any{
 - **Concurrent changes.** `IfRevision` makes the change fail (`ErrPrecondition`) if the Box has moved to another revision. `SetEnv` and `UnsetEnv` use it automatically so variables changed by someone else are not overwritten; retry the call if it fails.
 - The patch result is validated like a manifest (`ErrInvalid` with `Problems`). A deployer can only change Boxes it is allowed to; system Boxes only by an operator.
 - The API: `PATCH /api/v1/boxes/{box}/workloads/{workload}` with a JSON merge patch body, and the optional headers `If-Match: REVISION` and `Idempotency-Key`.
+
+## Roll back, restart, delete
+
+```go
+res, err := c.Rollback(ctx, "shop", 0, sdk.ActionOptions{})            // 0: the last successful revision
+res, err = c.RestartWorkload(ctx, "shop", "web", sdk.ActionOptions{})  // like kt rollout restart
+res, err = c.DeleteInstance(ctx, "shop-web-1a2b3c4d", sdk.ActionOptions{})
+res, err = c.DeleteBox(ctx, "shop", sdk.ActionOptions{})               // operator only; Volumes stay
+op, err := c.AbortOperation(ctx, res.OperationID, "wrong image")
+```
+
+- **Each is an operation.** Follow `res.OperationID` with `WaitOperation`, as after `Apply`. A rollback and a restart record a new Box revision.
+- **`DeleteInstance`** replaces the instance like a rolling update: the new one is ready before the old one stops (an instance with volumes stops first). For a CronJob run it only stops the run, and a finished run is removed from the CronJob's history. `OperationID` is empty when no new operation started: for a CronJob run, and when an operation already running for the Box does the replacement.
+- **`AbortOperation`** fails with `ErrConflict` once the operation has ended, and for a Box delete, which cannot be aborted. A deployer may only abort its own applies.
+- **Retries** are safe: like `Apply`, each call sends an idempotency key, random unless `ActionOptions.IdempotencyKey` sets one.
+
+## Instances and CronJobs
+
+```go
+ins, err := c.ListInstances(ctx)  // every instance, CronJob runs included
+cjs, err := c.ListCronJobs(ctx)   // schedule, next run, and recent runs with their outcome
+for _, r := range cjs[0].Runs {
+	if r.Phase == sdk.RunFailed { log.Printf("%s/%s run %s: %s", cjs[0].Box, cjs[0].Name, r.Instance, r.Reason) }
+}
+```
+
+- An `Instance` of a finished CronJob run shows the run's outcome as its `Phase`: `Succeeded` or `Failed`.
+- `Instance.Reason` (why an instance failed, from `GetBox` and `GetWorkload`), `Instance.IP`, `Instance.Box`, and `Instance.CreatedAt` (from `ListInstances`) are filled when the API reports them.
+- A deployer only sees the Boxes it may use.
 
 ## Plugin kinds
 
