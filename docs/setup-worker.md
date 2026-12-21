@@ -13,7 +13,7 @@ A worker runs the runtime: it pulls images, prepares the rootfs, sets up namespa
 ## Prerequisites
 
 - A Linux amd64/arm64 host with systemd and cgroup v2 with a delegated subtree.
-- `runc`, `btrfs-progs`, `iproute2`, `nftables`, and `util-linux` (`nsenter`), plus `net.ipv4.ip_forward=1`.
+- `runc`, `btrfs-progs`, `iproute2`, `nftables`, and `util-linux` (`nsenter`), plus `net.ipv4.ip_forward=1`. The installer installs `btrfs-progs` with `apt-get` or `dnf` when the `btrfs` tool is missing.
 - Btrfs for volume subvolumes and snapshots (the installer creates a Btrfs image if there is none).
 - Consistent UID/GID ranges across workers so volumes can move.
 - Connectivity to the master API and the registry.
@@ -63,6 +63,8 @@ The installer then:
 | `--worker-data-dir DIR` | `/var/lib/kontiner` | The worker data directory, for example your own Btrfs mount. |
 | `--btrfs-image SIZE` | `30G` | Size of the Btrfs image when the data directory is not on Btrfs yet. If `mkfs.btrfs` is missing, the installer installs `btrfs-progs` with `apt-get` or `dnf`. |
 | `--no-btrfs-image` | | Don't create an image; fail if the data directory is not on Btrfs. |
+
+The image size is not fixed: [resize it later](#resize-the-btrfs-image) without reinstalling.
 | `--open-nodeports` | | Also open the NodePort range `30000-32767/tcp` in ufw. |
 | `--no-firewall` | | Leave ufw untouched (see [Host firewall](networking.md#host-firewall)). |
 | `--version vX.Y.Z` | latest release | Match the master's version (`kt version` on the master). |
@@ -251,6 +253,50 @@ kt describe node worker-a
 ```
 
 The node must show `Ready`: it reported within the last 30 seconds and is not fenced, cordoned, drained, or under disk pressure. A node that has never reported or has stopped reporting shows `NotReady` and gets no new instances.
+
+## Resize the Btrfs image
+
+The image the installer creates (`/var/lib/kontiner.img`, or
+`/var/lib/kontiner-system-worker.img` on the master host) is a sparse file
+mounted through a loop device. It only takes host disk space for the data
+written to it, so the size is a ceiling, and the host disk must have room for
+it to fill. Check how full it is:
+
+```sh
+sudo btrfs filesystem usage -T /var/lib/kontiner
+```
+
+**Grow it** while the worker runs: instances keep running.
+
+```sh
+sudo truncate -s 60G /var/lib/kontiner.img                         # the new size, never smaller
+sudo losetup -c "$(findmnt -no SOURCE /var/lib/kontiner)"           # the loop device sees the new size
+sudo btrfs filesystem resize max /var/lib/kontiner                  # Btrfs takes it
+```
+
+**Shrink it** in the opposite order, filesystem first, and only to a size above
+what is used: Btrfs moves data out of the end, which takes a while on a
+full image.
+
+```sh
+sudo btrfs filesystem resize 40G /var/lib/kontiner                  # fails if the data does not fit
+sudo truncate -s 40G /var/lib/kontiner.img                          # never smaller than the filesystem
+sudo losetup -c "$(findmnt -no SOURCE /var/lib/kontiner)"
+```
+
+Running `truncate` to a size smaller than the filesystem destroys data: check
+the size `btrfs filesystem resize` reported first. Take a snapshot or backup of
+important volumes before a shrink.
+
+**Move to a real disk** without stopping the worker: add the disk to the same
+filesystem, then remove the image from it. Btrfs copies the data across.
+
+```sh
+sudo btrfs device add /dev/sdb /var/lib/kontiner
+sudo btrfs device remove "$(findmnt -no SOURCE /var/lib/kontiner)" /var/lib/kontiner
+```
+
+Then replace the image's line in `/etc/fstab` with the disk (`UUID=... /var/lib/kontiner btrfs defaults 0 0`, the UUID from `sudo blkid /dev/sdb`) and delete the image file.
 
 ## Node operations
 

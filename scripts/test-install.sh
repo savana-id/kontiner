@@ -537,6 +537,26 @@ out=$(env PATH="$work/tools-noprogs:$work/bin-noprogs" HOST_LOG="$host_dir/calls
 	--version v0.6.0 worker --server https://10.0.0.5:9433 --ca-sha256 sha256:x --worker-data-dir "$host_dir/data" 2>&1) || fail "btrfs-progs install: $out"
 grep -q '^apt-get install -y -q btrfs-progs$' "$host_dir/calls" && grep -q "^mkfs.btrfs $host_dir/data.img$" "$host_dir/calls" || fail "btrfs-progs: $(cat "$host_dir/calls")"
 pass 'a missing mkfs.btrfs is installed with btrfs-progs before the image is made'
+
+# A data directory already on Btrfs needs no image, but a missing btrfs tool
+# is still installed: the worker uses it for volumes.
+host_dir=$work/host-notool
+mkdir -p "$host_dir/data" "$work/tools-notool"
+: > "$host_dir/data/.fake-btrfs"
+cp "$work/tools-noprogs/"* "$work/tools-notool/"
+rm -f "$work/tools-notool/btrfs" "$work/tools-notool/mkfs.btrfs"
+cat > "$work/tools-notool/apt-get" <<APT
+#!/bin/sh
+printf 'apt-get %s\n' "\$*" >> "\$HOST_LOG"
+case "\$*" in *install*btrfs-progs*) cp "$work/host-tools/btrfs" "$work/host-tools/mkfs.btrfs" "$work/tools-notool/" ;; esac
+APT
+chmod 0755 "$work/tools-notool/apt-get"
+out=$(env PATH="$work/tools-notool:$work/bin-noprogs" HOST_LOG="$host_dir/calls" CURL_CA_BUNDLE="$work/ca.pem" \
+	KONTINER_RELEASES_URL="$releases" KONTINER_JOIN_TOKEN=t "$sh_bin" "$(sed "s|^config_dir=/etc/kontiner$|config_dir=$host_dir/config|; s|^unit_dir=/etc/systemd/system$|unit_dir=$host_dir/units|; s|^fstab=/etc/fstab$|fstab=$host_dir/fstab|; s|/usr/local/bin|$host_dir/bin|g" "$root/install.sh" > "$host_dir/install.sh" && echo "$host_dir/install.sh")" \
+	--version v0.6.0 worker --server https://10.0.0.5:9433 --ca-sha256 sha256:x --worker-data-dir "$host_dir/data" 2>&1) || fail "btrfs tool install: $out"
+grep -q '^apt-get install -y -q btrfs-progs$' "$host_dir/calls" && ! grep -q '^mkfs.btrfs ' "$host_dir/calls" && [ ! -e "$host_dir/data.img" ] ||
+	fail "btrfs tool: $(cat "$host_dir/calls")"
+pass 'a missing btrfs tool is installed even when the data directory is already on Btrfs'
 host_dir=$work/host-btrfs
 
 # Uninstall the master from the --btrfs-image host above.
