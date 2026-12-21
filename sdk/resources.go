@@ -211,15 +211,24 @@ type Workload struct {
 	Instances []Instance
 }
 
-// Instance is one running (or stopping) copy of a workload.
+// Instance is one copy of a workload, or one run of a CronJob. A finished
+// CronJob run shows its outcome as its Phase (Succeeded or Failed).
 type Instance struct {
 	ID       string `json:"id"`
-	Workload string `json:"workload"`
+	Box      string `json:"box,omitempty"`
+	Workload string `json:"workload"` // or the CronJob's name
 	Revision int64  `json:"revision"`
 	Node     string `json:"node"`
 	Phase    string `json:"phase"`
 	Ready    bool   `json:"ready"`
 	Stopping bool   `json:"stopping,omitempty"`
+	// Reason is what the worker last reported, e.g. why the instance
+	// failed (GetBox and GetWorkload only).
+	Reason string `json:"reason,omitempty"`
+	// IP is the internal address, once reported.
+	IP string `json:"ip,omitempty"`
+	// CreatedAt is when the instance was placed (ListInstances only).
+	CreatedAt time.Time `json:"createdAt,omitempty"`
 }
 
 // boxWire is the API's Box status; the bundle is decoded only as far as
@@ -250,6 +259,9 @@ func (c *Client) GetBox(ctx context.Context, name string) (*Box, error) {
 	}
 	b := w.Box
 	b.Members = w.Bundle.Members
+	for i := range b.Instances {
+		b.Instances[i].Box = b.Name
+	}
 	for _, wl := range w.Bundle.Workloads {
 		x := Workload{Box: b.Name, Name: wl.Name, Image: wl.Spec.Image, Replicas: wl.Spec.Replicas, Env: wl.Spec.Env}
 		for _, v := range wl.Spec.Volumes {
