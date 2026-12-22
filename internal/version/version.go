@@ -8,6 +8,7 @@
 package version
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strconv"
@@ -50,6 +51,11 @@ func Parse(s string) (V, error) {
 		n[i] = v
 	}
 	return V{Major: n[0], Minor: n[1], Patch: n[2], Suffix: suffix}, nil
+}
+
+// Compare orders by major, minor, and patch: -1, 0, or 1.
+func (v V) Compare(o V) int {
+	return cmp.Or(cmp.Compare(v.Major, o.Major), cmp.Compare(v.Minor, o.Minor), cmp.Compare(v.Patch, o.Patch))
 }
 
 // ErrIncompatible means the worker must not run against this master.
