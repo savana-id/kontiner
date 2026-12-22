@@ -48,8 +48,17 @@ func TestTrackingFollowsPorts(t *testing.T) {
 	}
 	p.NodePorts = []NodePort{{Port: port, Box: "redis", Service: "redis", Endpoints: []string{"10.88.1.3:6379"}}}
 	apply(2)
+	// A worker that joins forwards NodePort connections to instances here.
+	p.Peers = append(p.Peers, Peer{Node: "c", Address: "192.168.1.22", Subnet: "10.88.3.0/24"})
+	if rules := apply(3); !strings.Contains(rules, `ct state new ip saddr { 192.168.1.21, 192.168.1.22 } ip daddr `+p.Subnet+` meta l4proto tcp ct timeout set "proxied4"`) {
+		t.Errorf("connections from other workers keep the host's timeouts:\n%s", rules)
+	}
+	p.Peers = nil
+	if rules := apply(4); strings.Contains(rules, "ip saddr") {
+		t.Errorf("rule for other workers without any:\n%s", rules)
+	}
 	p.NodePorts = nil
-	if rules := apply(3); strings.Contains(rules, "chain") {
+	if rules := apply(5); strings.Contains(rules, "chain") {
 		t.Errorf("table not removed with the last port:\n%s", rules)
 	}
 }

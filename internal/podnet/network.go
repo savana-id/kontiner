@@ -128,7 +128,7 @@ func (n *Network) Apply(ctx context.Context, p Plan) error {
 	}
 	n.plan = p
 	ports := append(append([]NodePort(nil), p.NodePorts...), p.HostPorts...)
-	n.syncTrackingLocked(ctx, ports)
+	n.syncTrackingLocked(ctx, p, ports)
 	if err := n.syncFirewallLocked(ctx); err != nil {
 		return errors.Join(hostErr, err)
 	}
