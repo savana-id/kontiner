@@ -29,6 +29,7 @@ Usage:
   kt help               Show this help
   kt version            Print the Kontiner version
   kt backup             Back up this host's volumes and master state to a bucket, and restore them
+  kt upgrade            Upgrade the master or worker installed on this host (with sudo)
   kt logs NAME          Recent logs of a Box (also: logs wk NAME, logs ins ID)
   kt port-forward TARGET LOCAL:REMOTE  Forward local TCP to a service, workload or instance
   kt exec ID -- CMD...  Run a command inside an instance and print its output
@@ -90,6 +91,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "backup":
 		return runBackup(args[1:], stdout, stderr)
+	case "upgrade":
+		return runUpgrade(args[1:], stdout, stderr)
 	case "logs":
 		return runLogs(args[1:], stdout, stderr)
 	case "port-forward":

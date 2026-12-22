@@ -32,7 +32,28 @@ no new assignments.
    running.
 3. **Workers, one node at a time.** Repeat for each worker.
 
-For hosts installed with the service installer, rerun `install.sh master` with
+For hosts installed with the service installer, use `kt upgrade`:
+
+```sh
+sudo kt upgrade      # on the master host first, then on each worker, one at a time
+```
+
+- **On the master** it installs the latest release. It backs up the state to
+  `/var/backups/kontiner-master` first and stops if that fails, and it refuses a
+  release that a worker of the cluster could not work with.
+- **On a worker** it installs the master's version, never a newer one.
+- It asks before it changes anything (`--yes` skips that), then waits until the
+  node reports the new version to the master. If it does not, it prints how to go
+  back.
+- Every container on the host restarts. Drain a worker first (below) if other
+  workers can take over its instances.
+- `--version vX.Y.Z` picks a release, also an older one. Pass `--no-firewall` if
+  you installed with it.
+- The backup covers the state only. Keep separate copies of the CA, the tokens,
+  and the Secret key ([Backup and recovery](setup-master.md#backup-and-recovery)).
+
+`kt upgrade` needs a version that has it on the host. From an older one, or
+without it, rerun `install.sh master` with
 the new tag and the same address. This restarts the master bundle and the
 system worker. On each application host, rerun `install.sh worker` with the new
 tag once the node is ready to be upgraded. The installer reuses the stored
@@ -51,7 +72,7 @@ identity, so a new token is only needed for workers that have not joined yet.
    Instances with volumes stay on this node with their data and show as
    *blocked*: leave them if a short downtime while the agent restarts is
    acceptable. Moving volumes from the CLI comes in KON-2.5.
-4. **Upgrade the binary** and restart the agent. The agent reports its version
+4. **Upgrade the binary** and restart the agent (`sudo kt upgrade` does both). The agent reports its version
    when it reconnects. If it is rejected, fix the version and do not uncordon.
 5. **Verify:** `kt version` on the host, `kt get nodes`, a passing preflight,
    and the `kontiner_agent_up` metric at 1 on the cluster dashboard.

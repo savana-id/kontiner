@@ -34,6 +34,10 @@ type AssignmentList struct {
 	// have confirmed their volume copies: do not start an instance with
 	// volumes that is not running yet, and delete no volume copy.
 	RestoreHold bool `json:"restoreHold,omitempty"`
+	// MasterVersion and AgentVersion are the versions of the master and of
+	// this node's agent as it last reported (for kt upgrade).
+	MasterVersion string `json:"masterVersion,omitempty"`
+	AgentVersion  string `json:"agentVersion,omitempty"`
 }
 
 // LogSink is the Loki the workers ship logs to: the monitoring Box's Loki
@@ -105,7 +109,13 @@ func (s *Server) nodeAssignments(w http.ResponseWriter, r *http.Request, id Iden
 		fromError(w, err)
 		return
 	}
-	list := AssignmentList{FenceEpoch: epoch, ControlPlaneEpoch: s.controlPlaneEpoch(), Items: items, Volumes: vols, Network: &plan, RestoreHold: held}
+	node, err := s.M.Nodes.Get(id.Name)
+	if err != nil {
+		fromError(w, err)
+		return
+	}
+	list := AssignmentList{FenceEpoch: epoch, ControlPlaneEpoch: s.controlPlaneEpoch(), Items: items, Volumes: vols, Network: &plan, RestoreHold: held,
+		MasterVersion: s.M.Version, AgentVersion: node.AgentVersion}
 	if port, err := s.M.LokiNodePort(); err != nil {
 		fromError(w, err)
 		return
