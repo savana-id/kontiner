@@ -56,8 +56,11 @@ worker, and one worker for applications.
 
 ## Benchmark
 
-Kontiner against Docker Swarm and k3s on one node, 20 December 2026. The best
-value in each row is bold.
+Kontiner against Docker Swarm and k3s. The best value in each row is bold.
+
+### One node
+
+10 replicas, 20 December 2026.
 
 | | Kontiner | Docker Swarm | k3s |
 |---|---|---|---|
@@ -83,7 +86,28 @@ traffic is measured with a new connection for every request. These numbers are
 for a server without a firewall: with one such as ufw, Kontiner forwards web
 traffic [another, slower way](docs/networking.md#nodeport-modes-kernel-and-proxy).
 
-This is a single node on a laptop, so it says nothing about larger clusters.
+### Two nodes
+
+12 replicas spread over two smaller VMs (2 vCPU each; 1.5 GiB and 1 GiB),
+22 December 2026.
+
+| | Kontiner | Docker Swarm | k3s |
+|---|---|---|---|
+| Deploy 1 replica | **0.49 s** | 1.55 s | 2.56 s |
+| Scale 1 to 12 | **1.79 s** | 2.66 s | 2.99 s |
+| Rolling update of 12 | **8.93 s** | 23.1 s | 13.0 s |
+| Delete 12 | **0.30 s** | 3.30 s | 0.46 s |
+| Drain a node | 4.09 s | 6.27 s | **3.31 s** |
+| Requests failed during updates and drains | 6 of 4,156 | **1 of 8,039** | 147 of 6,646 |
+| Replace the replicas of a node that lost power | only after `kt node fence` | **16 s** | 350 s |
+| HTTP requests/s, new connection each time | **4,862** | 3,197 | 4,458 |
+| Orchestrator memory, 12 containers, both nodes | **159 MiB** | 410 MiB | 1,100 MiB |
+
+**Kontiner does not handle a lost node by itself.** Its instances keep getting web
+traffic, and more than a third of requests failed until an operator ran
+`kt node fence`. The replicas were then replaced in about 3 s.
+
+These are small VMs on one laptop, so they say little about large clusters.
 [Method, caveats, and how to run it](scripts/bench/README.md).
 
 ## Quick start
