@@ -31,7 +31,8 @@ The installer sets up the master until it is ready to use:
 3. Makes sure the system worker's data directory is on Btrfs. If it is not, it
    creates a sparse 30G Btrfs image at `/var/lib/kontiner-system-worker.img`
    (installing `btrfs-progs` first if `mkfs.btrfs` is missing), records it in
-   `/etc/fstab`, and mounts it.
+   `/etc/fstab`, and mounts it. With the data directory already on Btrfs, it
+   still installs `btrfs-progs` when the `btrfs` tool is missing.
 4. If ufw is active, opens the API port, DNS and forwarding on `kontiner0`, and
    IP-in-IP between nodes ([host firewall](networking.md#host-firewall)). Then
    runs the preflight.

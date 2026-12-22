@@ -9,7 +9,8 @@
 #   --btrfs-image SIZE (master/worker)    if the worker data directory is not on
 #                      Btrfs, create a sparse Btrfs image of SIZE (e.g. 30G) at
 #                      DIR.img, add it to /etc/fstab, and mount it at DIR
-#                      (installs btrfs-progs with apt-get or dnf when missing)
+#                      (master and worker installs add btrfs-progs with
+#                      apt-get or dnf when the btrfs tool is missing)
 #   --no-firewall      (master/worker) leave an active ufw as it is
 #   --open-nodeports   (master/worker) also open NodePorts 30000-32767/tcp in ufw
 #   KONTINER_RELEASES_URL  a mirror laid out like GitHub Releases
@@ -264,18 +265,19 @@ provision_btrfs_image() {
 	echo "kt install: mounted Btrfs at $worker_dir"
 }
 
-# mkfs.btrfs (and the btrfs tool preflight checks for) come from btrfs-progs.
+# mkfs.btrfs (for the image) and the btrfs tool (volumes, snapshots, and
+# replication; preflight checks for it) come from btrfs-progs.
 install_btrfs_progs() {
 	if command -v apt-get >/dev/null 2>&1; then
-		echo "kt install: installing btrfs-progs with apt-get (needed for the Btrfs image)"
+		echo "kt install: installing btrfs-progs with apt-get (the worker needs the btrfs tool)"
 		DEBIAN_FRONTEND=noninteractive apt-get install -y -q btrfs-progs >/dev/null 2>&1 || {
 			DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null 2>&1 &&
 				DEBIAN_FRONTEND=noninteractive apt-get install -y -q btrfs-progs >/dev/null 2>&1
-		} || die "apt-get could not install btrfs-progs; install it, or mount Btrfs at $worker_dir yourself"
+		} || die "apt-get could not install btrfs-progs; install it yourself and rerun"
 	elif command -v dnf >/dev/null 2>&1; then
-		echo "kt install: installing btrfs-progs with dnf (needed for the Btrfs image)"
+		echo "kt install: installing btrfs-progs with dnf (the worker needs the btrfs tool)"
 		dnf install -y -q btrfs-progs >/dev/null 2>&1 ||
-			die "dnf could not install btrfs-progs; install it, or mount Btrfs at $worker_dir yourself"
+			die "dnf could not install btrfs-progs; install it yourself and rerun"
 	fi
 	hash -r 2>/dev/null || true
 }
@@ -557,6 +559,7 @@ if [ "$mode" != cli ]; then
 	for unit in $units; do fetch_verified "$unit" "$work/$unit"; done
 	mkdir -p "$worker_dir"
 	if [ -n "$btrfs_image" ] && ! on_btrfs "$worker_dir"; then provision_btrfs_image; fi
+	command -v btrfs >/dev/null 2>&1 || install_btrfs_progs
 	setup_firewall
 	if ! "$tmp" worker preflight --data-dir "$worker_dir"; then
 		on_btrfs "$worker_dir" || [ -z "$no_btrfs_image" ] ||

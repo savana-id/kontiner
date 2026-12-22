@@ -38,7 +38,7 @@ See the [design](DESIGN.md), the [operator guide](docs/README.md), and the [task
 An example cluster with two nodes: the master host, which also runs the system
 worker, and one worker for applications.
 
-![Kontiner architecture: the control plane (API server, etcd, controllers, scheduler, Ingress routes) on the master host, and a data plane of two nodes. Node 1 is master-worker-node with Traefik and monitoring; Node 2 runs the application Boxes. End users reach the applications through Traefik over HTTPS; operators and CI use the kt CLI or the GitHub Action against the API.](docs/images/architecture.svg)
+![Kontiner architecture: the control plane (API server, etcd, controllers, scheduler, Ingress routes) on the master host, and a data plane of two nodes. Node 1 is master-worker-node with Traefik and monitoring; Node 2 runs the application Boxes. Each node keeps its containers and Volumes on Btrfs (a subvolume per Volume), and Volumes move between nodes with Btrfs send and receive. End users reach the applications through Traefik over HTTPS; operators and CI use the kt CLI or the GitHub Action against the API.](docs/images/architecture.svg)
 
 - **Control plane.** `kt master serve` runs the API server (HTTPS with mTLS client
   certificates), the scheduler, the controllers (rollouts, CronJobs, repair,
@@ -94,8 +94,8 @@ for Linux amd64/arm64 and verifies its checksum.
 
 ### 1. Install the master
 
-Prepare a Linux host with systemd, cgroup v2, `runc`, networking tools, and
-`btrfs-progs`, then run this on the master host. No options are required:
+Prepare a Linux host with systemd, cgroup v2, `runc`, and networking tools,
+then run this on the master host. No options are required:
 
 ```sh
 curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/savana-id/kontiner/releases/latest/download/install.sh | sudo sh -s -- master
@@ -110,10 +110,11 @@ The installer sets everything up until the cluster is ready to use:
 - The system worker's data directory (`/var/lib/kontiner-system-worker`) must be
   on Btrfs. If it is not, the installer creates a sparse 30G Btrfs image at
   `/var/lib/kontiner-system-worker.img`, records it in `/etc/fstab`, and mounts
-  it. Change the size with `--btrfs-image 50G`, turn this off with
+  it. Change the size with `--btrfs-image 50G` (or
+  [resize it later](docs/setup-worker.md#resize-the-btrfs-image)), turn this off with
   `--no-btrfs-image`, or use your own Btrfs mount with `--worker-data-dir DIR`.
-  If `mkfs.btrfs` is missing, the installer installs `btrfs-progs` with
-  `apt-get` or `dnf`.
+  If `btrfs-progs` is missing, the installer installs it with `apt-get` or
+  `dnf`.
 - When ufw is active, the installer opens what Kontiner needs: the API port,
   DNS and forwarding on `kontiner0`, and IP-in-IP between nodes. Skip this with
   `--no-firewall`. [Host firewall](docs/networking.md#host-firewall)
