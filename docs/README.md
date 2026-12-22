@@ -18,6 +18,7 @@ Start with the [Quick start](../README.md#quick-start): install the master, inst
 8. [Lab deployment](lab.md): the topology and the steps to build a lab cluster from scratch.
 9. [Certificates and rotation](certificates.md): worker identities, automatic renewal, the API, the CA, and public TLS.
 10. [Rolling upgrades](upgrade.md): master/worker version rules, upgrade order, and rollback.
+    [Backups](backup.md): daily encrypted copies of volumes and the master, and restoring them.
 11. [Go SDK](sdk.md): the public Go client: apply, wait, Box/workload, nodes, operations.
 12. [Plugin kinds](plugin-kinds.md): let a plugin add its own kind of Box member, and watch and report on its objects.
 13. [Secrets and the Vault plugin](../DESIGN.md#secret-vault-dan-inisialisasi-ala-incus): design of the Secret store and the Vault External Secret Operator.

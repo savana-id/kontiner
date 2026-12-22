@@ -97,7 +97,7 @@ if [ -n "$purge" ] && [ -z "$yes" ]; then
 fi
 
 # 1. Services. Containers run in their own cgroups and outlive the service.
-units='kontiner-control-plane.target kontiner-master-worker.service kontiner-worker.service kontiner-master.service'
+units='kontiner-backup.timer kontiner-backup.service kontiner-control-plane.target kontiner-master-worker.service kontiner-worker.service kontiner-master.service'
 for unit in $units; do
 	if systemctl is-enabled --quiet "$unit" 2>/dev/null || systemctl is-active --quiet "$unit" 2>/dev/null; then
 		say "stopping $unit"
