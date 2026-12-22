@@ -66,9 +66,9 @@ node. Medians of 3 runs; node loss is 2 runs, footprint is 1.
 | Delete 12 | **0.30 s** | 3.30 s | 0.46 s |
 | Drain a node | 4.09 s | 6.27 s | **3.31 s** |
 | Failed requests, 3 drains | 4 of 2,031 | **1 of 2,447** | 73 of 3,981 |
-| Power loss: replicas replaced after | never; 3.0 and 2.6 s after `kt node fence` | **16.4 and 15.0 s** | 350 and 350 s |
-| Power loss: last failed request after | when fenced (125 and 125 s) | **5.4 and 10.2 s** | 154 and 145 s |
-| Power loss: failed requests | 970 of 2,533 | 57 of 1,904 | 536 of 46,160 |
+| Power loss: replicas replaced after | never; 18.0 and 1.7 s after `kt node fence` | **16.4 and 15.0 s** | 350 and 350 s |
+| Power loss: last failed request after | 31.2 and 29.8 s | **5.4 and 10.2 s** | 154 and 145 s |
+| Power loss: failed requests | 230 of 17,326 | 57 of 1,904 | 536 of 46,160 |
 | HTTP requests/s, new connection each time | **4,862** | 3,197 | 4,458 |
 | Memory, no containers (control plane + other node) | **71 + 35 MiB** | 172 + 162 MiB | 759 + 258 MiB |
 | Memory, 12 containers | **98 + 62 MiB** | 210 + 200 MiB | 807 + 293 MiB |
@@ -77,8 +77,13 @@ node. Medians of 3 runs; node loss is 2 runs, footprint is 1.
 Read these with care:
 
 - **Kontiner does not replace a lost node's instances by itself**, by design: an
-  operator runs `kt node fence`. The benchmark waits two minutes, then does. Until
-  then the dead node's instances stay in the NodePort rotation.
+  operator runs `kt node fence`. The benchmark waits two minutes, then does. It
+  is not known why one of the two replacements took 18 s; the power-off of that run
+  was slow too (5.7 s instead of 0.4 s), so the laptop may have been busy.
+- **Lost nodes got a fix after a first run.** The master now stops sending traffic
+  to a node 30 s after its last report, and the kernel forgets unanswered
+  connections after 3 s, so that a reused client port is not sent to the dead node
+  again. Before, requests failed until the fence (970 of 2,533).
 - **This benchmark found a bug, fixed before these results.** The node running an
   instance remembered finished NodePort connections from other nodes for two
   minutes, so its connection tracking table (6,656 entries on the 1 GiB VM) filled
@@ -86,8 +91,9 @@ Read these with care:
   requests/s. Kontiner without the fix still does this.
 - **Sessions differ.** Kontiner's deploys and updates were 20 to 35% slower in an
   earlier session the same day. All columns are from one session, except the power
-  loss rows: Swarm's and k3s's are from the earlier session, Kontiner's from the
-  run just before this one.
+  loss rows: Swarm's and k3s's are from the earlier session, Kontiner's from a
+  later one with the lost node fix, whose other results were within about 20% of
+  these.
 - **Failed requests during a power loss are not comparable as a share**: the
   tests ran for different times, and a client waiting on a dead node sends fewer.
 - **k3s runs with defaults**: it waits 5 minutes before replacing the pods of an

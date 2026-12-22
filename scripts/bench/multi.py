@@ -173,7 +173,9 @@ class Probe:
     def result(self):
         bad = [t for t, ok in self.hits if not ok]
         return {"requests": len(self.hits), "failed": len(bad),
-                "last_failure_s": round(max(bad) - self.t0, 1) if bad else 0}
+                "last_failure_s": round(max(bad) - self.t0, 1) if bad else 0,
+                "failed_by_10s": [sum(10 * i <= t - self.t0 < 10 * (i + 1) for t in bad)
+                                  for i in range(int((self.hits[-1][0] - self.t0) // 10) + 1)]}
 
 
 def spread():

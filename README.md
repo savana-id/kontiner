@@ -99,13 +99,14 @@ traffic [another, slower way](docs/networking.md#nodeport-modes-kernel-and-proxy
 | Delete 12 | **0.30 s** | 3.30 s | 0.46 s |
 | Drain a node | 4.09 s | 6.27 s | **3.31 s** |
 | Requests failed during updates and drains | 6 of 4,156 | **1 of 8,039** | 147 of 6,646 |
+| Requests stop failing after a node loses power | 31 s | **10 s** | 154 s |
 | Replace the replicas of a node that lost power | only after `kt node fence` | **16 s** | 350 s |
 | HTTP requests/s, new connection each time | **4,862** | 3,197 | 4,458 |
 | Orchestrator memory, 12 containers, both nodes | **159 MiB** | 410 MiB | 1,100 MiB |
 
-**Kontiner does not handle a lost node by itself.** Its instances keep getting web
-traffic, and more than a third of requests failed until an operator ran
-`kt node fence`. The replicas were then replaced in about 3 s.
+**Kontiner does not replace a lost node's replicas by itself.** After 30 seconds
+without a report it stops sending traffic to them, and an operator runs
+`kt node fence` to replace them, which took 2 and 18 s in two runs.
 
 These are small VMs on one laptop, so they say little about large clusters.
 [Method, caveats, and how to run it](scripts/bench/README.md).
