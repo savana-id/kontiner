@@ -46,6 +46,9 @@ func TestTrackingFollowsPorts(t *testing.T) {
 	if rules := apply(2); !strings.Contains(rules, "elements = { "+itoa(port)+" }") {
 		t.Errorf("port not in the ruleset:\n%s", rules)
 	}
+	if rules := apply(2); strings.Count(rules, "syn_sent: 3,") != 2 {
+		t.Errorf("unanswered connections stick to their instance:\n%s", rules)
+	}
 	p.NodePorts = []NodePort{{Port: port, Box: "redis", Service: "redis", Endpoints: []string{"10.88.1.3:6379"}}}
 	apply(2)
 	// A worker that joins forwards NodePort connections to instances here.
