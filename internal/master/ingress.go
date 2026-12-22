@@ -71,6 +71,7 @@ func (m *Master) buildRoutes() ([]IngressRoute, error) {
 	if err != nil {
 		return nil, err
 	}
+	withdrawn := m.withdrawn(all, nodes)
 	revCache := map[string]BoxRecord{}
 	portOf := func(box string, rev int64, service string) int {
 		key := fmt.Sprintf("%s@%d", box, rev)
@@ -101,7 +102,7 @@ func (m *Master) buildRoutes() ([]IngressRoute, error) {
 				Service: in.Spec.Service, TLSRef: in.Spec.TLSRef, Backends: []Backend{}}
 			svc := services[in.Spec.Service]
 			for _, a := range all {
-				if a.Box != rec.Name || a.Workload != svc.Workload || a.Stop || !ready(a, nodes) {
+				if a.Box != rec.Name || a.Workload != svc.Workload || a.Stop || !ready(a, nodes) || withdrawn[a.InstanceID] {
 					continue
 				}
 				if port := portOf(rec.Name, a.RevisionNum, in.Spec.Service); port > 0 {

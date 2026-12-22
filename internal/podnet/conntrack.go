@@ -24,6 +24,11 @@ const TrackingTable = "kontiner_ct"
 // recognizes it by its source: only a NodePort connection comes from another
 // worker's own address.
 //
+// An unanswered connection is forgotten too (after two minutes by default):
+// its entry holds the instance it was sent to, so when that instance's node
+// is gone, a retry, or a new connection from the same client port, would
+// still go there after the instance left the NodePort.
+//
 // It is a table of its own because the firewall's tables are replaced
 // whenever an instance comes or goes.
 func TrackingRuleset(ports []int, subnet string, peers []string) string {
@@ -42,11 +47,11 @@ func TrackingRuleset(ports []int, subnet string, peers []string) string {
 	fmt.Fprintf(&b, `table inet %[1]s {
 	ct timeout proxied4 {
 		protocol tcp; l3proto ip;
-		policy = { last_ack: 5, time_wait: 2, close: 2 };
+		policy = { syn_sent: 3, last_ack: 5, time_wait: 2, close: 2 };
 	}
 	ct timeout proxied6 {
 		protocol tcp; l3proto ip6;
-		policy = { last_ack: 5, time_wait: 2, close: 2 };
+		policy = { syn_sent: 3, last_ack: 5, time_wait: 2, close: 2 };
 	}
 	set ports {
 		type inet_service

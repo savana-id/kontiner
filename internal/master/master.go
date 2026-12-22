@@ -65,6 +65,10 @@ type Master struct {
 	changes changeFeed
 	// revocations caches the revoked client identities for the API.
 	revocations revocationCache
+	// started is when this process opened the state, and clock the time
+	// silentNodes compares heartbeats with (nil: time.Now).
+	started time.Time
+	clock   func() time.Time
 }
 
 // notify tells the running Controller, if any, that box needs work.
@@ -320,6 +324,7 @@ func BootstrapWith(dataDir string, o StoreOptions) (*Master, error) {
 		return nil, err
 	}
 	return &Master{
+		started:    time.Now(),
 		DataDir:    dataDir,
 		CA:         authority,
 		Tokens:     enroll.NewStore(tokensPath(dataDir)),

@@ -96,7 +96,7 @@ func (m *Master) NetworkPlan(node string) (podnet.Plan, error) {
 		return p, err
 	}
 	for _, a := range s.all {
-		if ip := instanceIP(a, s.nodes); ip != "" {
+		if ip := s.trafficIP(a); ip != "" {
 			name := podnet.Name(a.Workload, a.Box)
 			p.Names[name] = append(p.Names[name], ip)
 		}
@@ -153,7 +153,7 @@ func sharedServices(s snapshot) []podnet.SharedService {
 				if ip := runningIP(a, s.nodes); ip != "" {
 					sh.Addresses = append(sh.Addresses, ip)
 				}
-				if ip := instanceIP(a, s.nodes); ip != "" {
+				if ip := s.trafficIP(a); ip != "" {
 					sh.Ready = append(sh.Ready, ip)
 				}
 			}
@@ -228,7 +228,7 @@ func (m *Master) serviceEndpoints(rec BoxRecord, sv manifest.Named[manifest.Serv
 		if a.Box != rec.Name || a.Workload != sv.Spec.Workload || a.Job != "" {
 			continue
 		}
-		ip := instanceIP(a, s.nodes)
+		ip := s.trafficIP(a)
 		if ip == "" {
 			continue
 		}

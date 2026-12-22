@@ -128,6 +128,16 @@ type snapshot struct {
 	all   map[string]Assignment
 	nodes map[string]cluster.Node
 	list  []cluster.Node
+	// withdrawn instances get no new traffic (see Master.withdrawn).
+	withdrawn map[string]bool
+}
+
+// trafficIP is the address names and Services send traffic for a to, or "".
+func (s snapshot) trafficIP(a Assignment) string {
+	if s.withdrawn[a.InstanceID] {
+		return ""
+	}
+	return instanceIP(a, s.nodes)
 }
 
 func (m *Master) snapshot() (snapshot, error) {
@@ -147,8 +157,11 @@ func (m *Master) snapshot() (snapshot, error) {
 	if s.all, _, err = m.assignments(); err != nil {
 		return s, err
 	}
-	s.nodes, s.list, err = m.nodeMap()
-	return s, err
+	if s.nodes, s.list, err = m.nodeMap(); err != nil {
+		return s, err
+	}
+	s.withdrawn = m.withdrawn(s.all, s.nodes)
+	return s, nil
 }
 
 // ListWorkloads lists every Workload of every Box.
