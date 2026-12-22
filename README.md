@@ -371,7 +371,8 @@ curl -fsSL https://github.com/savana-id/kontiner/releases/download/v0.1.29/insta
 
 - The binary goes into `~/.local/bin` by default. Change it with `--bin-dir DIR`.
 - Without `--version`, the latest release is installed.
-- Run the same command with a newer version to upgrade.
+- Run the same command with a newer version to upgrade. A master or worker host
+  is upgraded with `sudo kt upgrade`, the master first ([rolling upgrades](docs/upgrade.md)).
 - The installer picks the binary for your architecture, then verifies its SHA-256 against the release's `SHA256SUMS`.
 - `latest` is resolved once to a single tag. The binary and `SHA256SUMS` are always fetched from that tag.
 - Downloads use HTTPS only (TLS 1.2+, no redirects to HTTP), with either curl or wget.
