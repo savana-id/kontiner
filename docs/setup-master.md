@@ -268,6 +268,8 @@ out, for example weekly.
 
 ## Backup and recovery
 
+For daily copies of the state, its keys, and the volumes in a bucket, use [`kt backup`](backup.md). This section describes the state backup underneath.
+
 Control plane state (nodes, operations, Box revisions, assignments) is stored in etcd. Only one master process can open the embedded etcd directory at a time. Use the data directory and service account that match the unit.
 
 - **Automatic migration.** Earlier master versions stored state in `master/state.json`. On the first start with this version, that file's contents are moved into etcd with the same control plane epoch, so workers keep running without a resync. The file is then renamed to `state.json.moved-to-etcd`. If the migration is interrupted, the next start repeats it. Migration is refused while an old master version is still running on the same directory.

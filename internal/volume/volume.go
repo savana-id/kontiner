@@ -166,7 +166,7 @@ func (s Store) List() ([]Volume, error) {
 	}
 	var out []Volume
 	for _, e := range entries {
-		if !e.IsDir() {
+		if !e.IsDir() || !nameRE.MatchString(e.Name()) {
 			continue
 		}
 		v, err := s.Get(e.Name())
@@ -195,12 +195,14 @@ func (s Store) Delete(ctx context.Context, name string) error {
 	return os.RemoveAll(filepath.Join(s.root, name))
 }
 
-func (s Store) writeMeta(v Volume) error {
+func (s Store) writeMeta(v Volume) error { return writeMetaFile(s.metaPath(v.Name), v) }
+
+func writeMetaFile(file string, v Volume) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.metaPath(v.Name), append(b, '\n'), 0o600)
+	return os.WriteFile(file, append(b, '\n'), 0o600)
 }
 
 // ValidName reports whether name is a valid volume name.

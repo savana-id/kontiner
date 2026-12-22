@@ -28,6 +28,7 @@ const usage = `Kontiner manages Linux container workloads.
 Usage:
   kt help               Show this help
   kt version            Print the Kontiner version
+  kt backup             Back up this host's volumes and master state to a bucket, and restore them
   kt upgrade            Upgrade the master or worker installed on this host (with sudo)
   kt logs NAME          Recent logs of a Box (also: logs wk NAME, logs ins ID)
   kt port-forward TARGET LOCAL:REMOTE  Forward local TCP to a service, workload or instance
@@ -88,6 +89,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "version", "--version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0
+	case "backup":
+		return runBackup(args[1:], stdout, stderr)
 	case "upgrade":
 		return runUpgrade(args[1:], stdout, stderr)
 	case "logs":

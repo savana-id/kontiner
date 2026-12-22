@@ -293,7 +293,7 @@ See [Choosing or changing the Traefik ports](docs/networking.md#choosing-or-chan
 
 A worker can also run a Box from a local file without a master: copy `hello.yaml` to `/var/lib/kontiner/boxes/` and run `sudo kt worker run` ([standalone mode](docs/setup-worker.md#standalone-mode-without-a-master)).
 
-Next: [master setup](docs/setup-master.md), [worker setup](docs/setup-worker.md), [deploying a Box](docs/deploy-box.md), and the [implementation status](tasks.md). The master uses embedded etcd by default.
+Next: [master setup](docs/setup-master.md), [worker setup](docs/setup-worker.md), [deploying a Box](docs/deploy-box.md), [backups](docs/backup.md), and the [implementation status](tasks.md). The master uses embedded etcd by default.
 
 Ready-made example manifests are in [`scripts/samples/`](scripts/samples), including `web.yaml` (stateless), `redis.yaml` (stateful), and [PostgreSQL active/passive](scripts/samples/postgres-active-passive.md) with streaming replication and manual failover.
 

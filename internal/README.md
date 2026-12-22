@@ -9,7 +9,7 @@ Every package has a README and a package comment (`go doc ./internal/NAME`). Rou
 | CLI & clients | `cli`, `client`, `deploy`, `ghaction` |
 | Control plane (master) | `master`, `api`, `store`, `operation`, `scheduler`, `cluster`, `enroll`, `ca`, `version` |
 | Manifests & validation | `manifest`, `schema`, `quantity`, `cron` |
-| Worker | `worker`, `agent`, `executor`, `runtime`, `image`, `volume`, `instance`, `preflight`, `standalone` |
+| Worker | `worker`, `agent`, `executor`, `runtime`, `image`, `volume`, `backup`, `instance`, `preflight`, `standalone` |
 | Networking | `podnet`, `dns`, `service`, `ingress`, `traefik` |
 | Secrets & bootstrap | `secret`, `secretenv`, `bootstrap`, `nocloud`, `registryauth` |
 | Logs, exec, metrics | `logbuf`, `logship`, `logrelay`, `execstream`, `metrics`, `cgroupstat`, `monitoring`, `dashboards` |
