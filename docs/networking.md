@@ -212,7 +212,7 @@ redis-cli -h 127.0.0.1 -p 30379 ping      # from the worker host
 redis-cli -h <worker-address> -p 30379 ping   # from the LAN
 ```
 
-The worker also makes the kernel forget finished NodePort connections after a few seconds instead of up to two minutes (nftables table `inet kontiner_ct`), so many short connections do not fill the host's connection tracking table. Open connections and other traffic keep the host's timeouts. If the kernel does not support this, the worker logs it and NodePorts work with the host's timeouts.
+The worker also makes the kernel forget finished NodePort connections after a few seconds instead of up to two minutes (nftables table `inet kontiner_ct`), so many short connections do not fill the host's connection tracking table. This covers both the worker that takes the connection and the one running the instance. Open connections and other traffic keep the host's timeouts. If the kernel does not support this, the worker logs it and NodePorts work with the host's timeouts.
 
 During a rolling update a NodePort sends connections to every ready instance, old and new, each on the target port of its own revision, so it keeps answering throughout.
 

@@ -19,11 +19,14 @@ const TrackingTable = "kontiner_ct"
 // packets of every new connection on the host. Finished connections of
 // the proxy are forgotten after seconds instead; open ones, and all other
 // traffic, keep the host's timeouts. Connections the kernel forwards itself
-// (ForwardRuleset) carry the mark and are treated the same.
+// (ForwardRuleset) carry the mark and are treated the same. The mark stays on
+// the worker that took the connection, so the worker running the instance
+// recognizes it by its source: only a NodePort connection comes from another
+// worker's own address.
 //
 // It is a table of its own because the firewall's tables are replaced
 // whenever an instance comes or goes.
-func TrackingRuleset(ports []int) string {
+func TrackingRuleset(ports []int, subnet string, peers []string) string {
 	ports = slices.Compact(slices.Sorted(slices.Values(ports)))
 	var b strings.Builder
 	fmt.Fprintf(&b, "table inet %[1]s\ndelete table inet %[1]s\n", TrackingTable)
@@ -31,6 +34,11 @@ func TrackingRuleset(ports []int) string {
 		return b.String()
 	}
 	list := strings.Trim(strings.ReplaceAll(fmt.Sprint(ports), " ", ", "), "[]")
+	fromPeers := ""
+	if len(peers) > 0 {
+		fromPeers = fmt.Sprintf("\t\tct state new ip saddr { %s } ip daddr %s meta l4proto tcp ct timeout set \"proxied4\"\n",
+			strings.Join(slices.Compact(slices.Sorted(slices.Values(peers))), ", "), subnet)
+	}
 	fmt.Fprintf(&b, `table inet %[1]s {
 	ct timeout proxied4 {
 		protocol tcp; l3proto ip;
@@ -52,7 +60,7 @@ func TrackingRuleset(ports []int) string {
 	chain forward {
 		type filter hook forward priority filter - 1; policy accept;
 		ct state new meta l4proto tcp ct mark %[3]d ct timeout set "proxied4"
-	}
+%[4]s	}
 	chain output {
 		type filter hook output priority filter - 1; policy accept;
 		ct state new meta l4proto tcp ct mark %[3]d ct timeout set "proxied4"
@@ -61,19 +69,23 @@ func TrackingRuleset(ports []int) string {
 		ct state new fib daddr type local tcp dport @ports meta nfproto ipv6 ct timeout set "proxied6"
 	}
 }
-`, TrackingTable, list, ProxyMark)
+`, TrackingTable, list, ProxyMark, fromPeers)
 	return b.String()
 }
 
 // syncTrackingLocked loads the tracking table when the proxied ports
-// change. It only tunes the host, so a kernel without support for it is
+// or the other workers change. It only tunes the host, so a kernel without support for it is
 // logged, not an error: NodePorts work with the host's timeouts.
-func (n *Network) syncTrackingLocked(ctx context.Context, nodePorts []NodePort) {
+func (n *Network) syncTrackingLocked(ctx context.Context, p Plan, nodePorts []NodePort) {
 	ports := make([]int, 0, len(nodePorts))
 	for _, np := range nodePorts {
 		ports = append(ports, np.Port)
 	}
-	rules := TrackingRuleset(ports)
+	peers := make([]string, 0, len(p.Peers))
+	for _, peer := range p.Peers {
+		peers = append(peers, peer.Address)
+	}
+	rules := TrackingRuleset(ports, p.Subnet, peers)
 	if rules == n.trackKey {
 		return
 	}
