@@ -63,6 +63,8 @@ type Options struct {
 	CA        string
 	Cert      string
 	Key       string
+	// Scrapes are extra Prometheus jobs, such as an OpenTelemetry Collector.
+	Scrapes []Scrape
 }
 
 type doc struct {
@@ -279,7 +281,12 @@ scrape_configs:
 			manifest.File{Path: PrometheusCert, Content: o.Cert},
 			manifest.File{Path: PrometheusKey, Content: o.Key})
 	}
-	return append([]manifest.File{{Path: "/etc/prometheus/prometheus.yml", Content: cfg}}, files...), nil
+	jobs, err := scrapeJobs(o.Scrapes)
+	if err != nil {
+		return nil, err
+	}
+	cfg += jobs
+	return append([]manifest.File{{Path: PrometheusConfig, Content: cfg}}, files...), nil
 }
 
 func grafanaFiles(password string) ([]manifest.File, error) {

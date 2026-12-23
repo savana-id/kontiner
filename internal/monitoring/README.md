@@ -5,6 +5,7 @@ Builds the Box that `kt setup monitoring` installs: Loki, Prometheus and Grafana
 ## Key files
 
 - `monitoring.go` — Box definition
+- `scrape.go` — extra Prometheus scrape jobs (`--scrape`), written and read back
 
 ## Test
 

@@ -435,7 +435,7 @@ The building blocks are the same as a basic Kubernetes pod network (a bridge suc
 
 | | Kubernetes | Kontiner |
 | --- | --- | --- |
-| Unit with its own network namespace | A pod. A `pause` container holds the namespace, and the pod's containers share it and talk over `localhost`. | An instance: one container, with its own namespace from runc. No `pause` container and no sidecars. Workloads that must talk run in one Box and use DNS names. |
+| Unit with its own network namespace | A pod. A `pause` container holds the namespace, and the pod's containers share it and talk over `localhost`. | An instance: one container, with its own namespace from runc. No `pause` container and no sidecars. Workloads that must talk run in one Box and use DNS names. For metrics, see [Application metrics with OpenTelemetry](observability.md#application-metrics-with-opentelemetry). |
 | Node bridge and veth | `cbr0` (or the CNI plugin's bridge), one veth per pod | `kontiner0`, one veth per instance (`kv…`) |
 | Addresses | A pod CIDR per node | A `/24` per worker, from `10.88.0.0/16` |
 | Who may connect | Every pod reaches every pod; NetworkPolicy restricts it | Only instances of the same Box; shared Services, Traefik to Ingress backends, and NodePorts are the exceptions |

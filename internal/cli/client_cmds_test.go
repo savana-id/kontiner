@@ -546,6 +546,50 @@ func TestSetupMonitoring(t *testing.T) {
 	if !strings.Contains(out, "no changes") {
 		t.Fatalf("re-run changed the Box: %d %s %s", code, out, stderr)
 	}
+
+	// Extra scrape jobs: recorded, kept by a run without the flag, replaced
+	// by one with it, and removed by an empty one.
+	setup := func(args ...string) string {
+		t.Helper()
+		// End the previous run's operation, which nothing completes here.
+		var ops []map[string]any
+		_, list, _ := run("get", "boxes", "--output", "json")
+		json.Unmarshal([]byte(list), &ops)
+		run("operation", "abort", ops[0]["lastOperation"].(string))
+		for i := 0; i < 3; i++ {
+			e.m.Reconcile(time.Now())
+		}
+		_, out, stderr := run(append([]string{"setup", "monitoring", "--master-url", "https://10.0.0.5:9443", "--timeout", "50ms"}, args...)...)
+		if !strings.Contains(out, "box monitoring:") {
+			t.Fatalf("setup %v: %s %s", args, out, stderr)
+		}
+		return out
+	}
+	printed := func() string {
+		t.Helper()
+		code, out, stderr := run("setup", "monitoring", "--print", "--master-url", "https://10.0.0.5:9443")
+		if code != 0 {
+			t.Fatalf("print: %d %s", code, stderr)
+		}
+		return out
+	}
+	if out := setup("--scrape", "otel=metrics.otel:8889"); !strings.Contains(out, "recorded") {
+		t.Errorf("--scrape changed nothing: %s", out)
+	}
+	if out := setup(); !strings.Contains(out, "no changes") || !strings.Contains(printed(), "metrics.otel:8889") {
+		t.Errorf("the scrape job was not kept: %s", out)
+	}
+	setup("--scrape", "shop=api.shop:8080/stats")
+	if out := printed(); strings.Contains(out, "metrics.otel") || !strings.Contains(out, "api.shop:8080") {
+		t.Error("--scrape did not replace the jobs")
+	}
+	setup("--scrape", "")
+	if strings.Contains(printed(), "api.shop:8080") {
+		t.Error("--scrape \"\" did not remove the jobs")
+	}
+	if code, _, stderr := run("setup", "monitoring", "--print", "--scrape", "kontiner=a:1"); code != deploy.ExitInvalid || !strings.Contains(stderr, "built-in") {
+		t.Errorf("reserved name: %d %s", code, stderr)
+	}
 }
 
 // joinWorker enrolls a worker and sends its first heartbeat.
