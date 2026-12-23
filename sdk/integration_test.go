@@ -78,6 +78,9 @@ type cluster_ struct {
 	m      *master.Master
 	server string
 	caPEM  []byte
+	// worker w1's API client and data directory
+	worker    *agent.Master
+	workerDir string
 }
 
 // startCluster runs a master with its API and one worker whose agent and
@@ -135,7 +138,7 @@ func startCluster(t *testing.T) *cluster_ {
 		}
 	}()
 	t.Cleanup(func() { cancel(); wg.Wait(); srv.Close(); m.Close() })
-	return &cluster_{m: m, server: srv.URL, caPEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: m.CA.Cert.Raw})}
+	return &cluster_{m: m, server: srv.URL, worker: api_, workerDir: wdir, caPEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: m.CA.Cert.Raw})}
 }
 
 func (c *cluster_) client(t *testing.T, name, role string) *sdk.Client {
