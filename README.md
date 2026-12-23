@@ -369,7 +369,7 @@ A specific version (for scripts and CI), with the installer from the same releas
 curl -fsSL https://github.com/savana-id/kontiner/releases/download/v0.1.29/install.sh | sh -s -- --version v0.1.29
 ```
 
-- The binary goes into `~/.local/bin` by default. Change it with `--bin-dir DIR`.
+- The binary goes into `~/.local/bin` by default, or `/usr/local/bin` as root. Change it with `--bin-dir DIR`.
 - Without `--version`, the latest release is installed.
 - Run the same command with a newer version to upgrade. A master or worker host
   is upgraded with `sudo kt upgrade`, the master first ([rolling upgrades](docs/upgrade.md)).

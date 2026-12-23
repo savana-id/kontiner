@@ -5,7 +5,8 @@
 #
 # Options (or environment variables):
 #   --version vX.Y.Z   KONTINER_VERSION       release to install (default: latest)
-#   --bin-dir DIR      KONTINER_INSTALL_DIR   install directory (default: ~/.local/bin)
+#   --bin-dir DIR      KONTINER_INSTALL_DIR   install directory (default: ~/.local/bin,
+#                                             or /usr/local/bin as root)
 #   --btrfs-image SIZE (master/worker)    if the worker data directory is not on
 #                      Btrfs, create a sparse Btrfs image of SIZE (e.g. 30G) at
 #                      DIR.img, add it to /etc/fstab, and mount it at DIR
@@ -42,7 +43,7 @@ Usage: install.sh [--version vX.Y.Z] [--bin-dir DIR] [--server URL --credentials
        install.sh master [--address IPv4] [--advertise NAMES] [--version vX.Y.Z] [--worker-data-dir DIR] [--btrfs-image SIZE | --no-btrfs-image] [--no-firewall | --open-nodeports]
        install.sh worker --server URL --ca-sha256 SHA256 [--name NODE] [--version vX.Y.Z] [--worker-data-dir DIR] [--btrfs-image SIZE | --no-btrfs-image] [--no-firewall | --open-nodeports]
   --version  release to install (default: latest; env KONTINER_VERSION)
-  --bin-dir  CLI install directory (default: ~/.local/bin; env KONTINER_INSTALL_DIR)
+  --bin-dir  CLI install directory (default: ~/.local/bin, or /usr/local/bin as root; env KONTINER_INSTALL_DIR)
   --server, --credentials  CLI: also add and select a "master" context for the
              API at URL with ca.crt, client.crt, client.key from DIR
   --address  master: IPv4 that workers and clients use (default: this host's
@@ -97,6 +98,15 @@ cli)
 			[ -r "$credentials/$f" ] || die "$credentials/$f is missing or unreadable"
 		done
 		credentials=$(cd "$credentials" && pwd) || die "cannot open $credentials"
+	fi
+	if [ -z "$bin_dir" ] && [ "$(id -u)" = 0 ]; then
+		# Root's home is on nobody's PATH, and updating only a second kt there
+		# would look like an upgrade of the service.
+		for role in master worker; do
+			[ ! -e "$unit_dir/kontiner-$role.service" ] ||
+				die "this host runs the Kontiner $role. To upgrade it, name it: ... | sudo sh -s -- $role --version vX.Y.Z (for the kt command alone, pass --bin-dir DIR)"
+		done
+		bin_dir=/usr/local/bin
 	fi
 	bin_dir=${bin_dir:-${HOME:?HOME is not set}/.local/bin}
 	;;
