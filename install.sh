@@ -5,8 +5,8 @@
 #
 # Options (or environment variables):
 #   --version vX.Y.Z   KONTINER_VERSION       release to install (default: latest)
-#   --bin-dir DIR      KONTINER_INSTALL_DIR   install directory (default: ~/.local/bin,
-#                                             or /usr/local/bin as root)
+#   --bin-dir DIR      KONTINER_INSTALL_DIR   install directory (default: /usr/local/bin,
+#                                             with sudo when not root)
 #   --btrfs-image SIZE (master/worker)    if the worker data directory is not on
 #                      Btrfs, create a sparse Btrfs image of SIZE (e.g. 30G) at
 #                      DIR.img, add it to /etc/fstab, and mount it at DIR
@@ -30,7 +30,7 @@ releases=${KONTINER_RELEASES_URL:-https://github.com/savana-id/kontiner/releases
 releases=${releases%/}
 mode=cli
 address= server= fingerprint= node_name= worker_dir= btrfs_image= no_btrfs_image= advertise= credentials=
-no_firewall= open_nodeports=
+no_firewall= open_nodeports= use_sudo=
 config_dir=/etc/kontiner
 unit_dir=/etc/systemd/system
 fstab=/etc/fstab
@@ -43,7 +43,7 @@ Usage: install.sh [--version vX.Y.Z] [--bin-dir DIR] [--server URL --credentials
        install.sh master [--address IPv4] [--advertise NAMES] [--version vX.Y.Z] [--worker-data-dir DIR] [--btrfs-image SIZE | --no-btrfs-image] [--no-firewall | --open-nodeports]
        install.sh worker --server URL --ca-sha256 SHA256 [--name NODE] [--version vX.Y.Z] [--worker-data-dir DIR] [--btrfs-image SIZE | --no-btrfs-image] [--no-firewall | --open-nodeports]
   --version  release to install (default: latest; env KONTINER_VERSION)
-  --bin-dir  CLI install directory (default: ~/.local/bin, or /usr/local/bin as root; env KONTINER_INSTALL_DIR)
+  --bin-dir  CLI install directory (default: /usr/local/bin, with sudo when not root; env KONTINER_INSTALL_DIR)
   --server, --credentials  CLI: also add and select a "master" context for the
              API at URL with ca.crt, client.crt, client.key from DIR
   --address  master: IPv4 that workers and clients use (default: this host's
@@ -99,16 +99,18 @@ cli)
 		done
 		credentials=$(cd "$credentials" && pwd) || die "cannot open $credentials"
 	fi
-	if [ -z "$bin_dir" ] && [ "$(id -u)" = 0 ]; then
-		# Root's home is on nobody's PATH, and updating only a second kt there
-		# would look like an upgrade of the service.
+	if [ -z "$bin_dir" ]; then
+		# Replacing the service's kt alone would look like an upgrade of it.
 		for role in master worker; do
 			[ ! -e "$unit_dir/kontiner-$role.service" ] ||
-				die "this host runs the Kontiner $role. To upgrade it, name it: ... | sudo sh -s -- $role --version vX.Y.Z (for the kt command alone, pass --bin-dir DIR)"
+				die "this host runs the Kontiner $role. To upgrade it, name it: ... | sudo sh -s -- $role --version vX.Y.Z (for a separate kt command, pass --bin-dir DIR)"
 		done
 		bin_dir=/usr/local/bin
+		if [ "$(id -u)" != 0 ] && ! { [ -d "$bin_dir" ] && [ -w "$bin_dir" ]; }; then
+			command -v sudo >/dev/null 2>&1 || die "$bin_dir needs root and there is no sudo: run as root, or pass --bin-dir DIR"
+			use_sudo=1
+		fi
 	fi
-	bin_dir=${bin_dir:-${HOME:?HOME is not set}/.local/bin}
 	;;
 master | worker)
 	[ "$(id -u)" = 0 ] || die "run service setup as root (for example: sudo sh install.sh $mode ...)"
@@ -546,9 +548,14 @@ fi
 base=$releases/download/$version
 
 asset=kt-linux-$arch
-mkdir -p "$bin_dir" || die "cannot create $bin_dir"
-# Download next to the target so the final rename is atomic.
-tmp=$(mktemp "$bin_dir/.kt.XXXXXX") || die "cannot write to $bin_dir"
+if [ -n "$use_sudo" ]; then
+	# Root only puts the verified file in place.
+	tmp=$work/kt
+else
+	mkdir -p "$bin_dir" || die "cannot create $bin_dir"
+	# Download next to the target so the final rename is atomic.
+	tmp=$(mktemp "$bin_dir/.kt.XXXXXX") || die "cannot write to $bin_dir"
+fi
 
 echo "kt install: downloading $asset ($version) from $base"
 fetch "$base/SHA256SUMS" "$work/SHA256SUMS" || die "cannot download $base/SHA256SUMS"
@@ -598,7 +605,14 @@ if [ -d "$target" ]; then
 elif [ -x "$target" ]; then
 	old=$("$target" version 2>/dev/null || echo unknown)
 fi
-mv -f "$tmp" "$target"
+if [ -n "$use_sudo" ]; then
+	echo "kt install: installing to $bin_dir with sudo"
+	# shellcheck disable=SC2016 # expanded by the inner shell
+	sudo sh -c 'mkdir -p "$2" && { cp "$1" "$2/.kt.new" && chmod 0755 "$2/.kt.new" && mv -f "$2/.kt.new" "$2/kt" || { rm -f "$2/.kt.new"; exit 1; }; }' sh "$tmp" "$bin_dir" ||
+		die "could not install to $bin_dir with sudo; nothing was installed (to install without root, pass --bin-dir DIR)"
+else
+	mv -f "$tmp" "$target"
+fi
 tmp=
 
 if [ -n "$old" ]; then
@@ -609,6 +623,11 @@ fi
 case ":$PATH:" in
 *":$bin_dir:"*) ;;
 *) echo "kt install: add $bin_dir to PATH, e.g. echo 'export PATH=\"$bin_dir:\$PATH\"' >> ~/.profile" ;;
+esac
+
+first=$(command -v kt || true)
+case $first in
+/*) [ "$first" -ef "$target" ] || echo "kt install: note: $first is another kt that your shell finds first; remove it to use $target" ;;
 esac
 
 if [ "$mode" = cli ] && [ -n "$server" ]; then

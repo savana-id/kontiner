@@ -95,10 +95,10 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           home=$(mktemp -d)
-          env -u GH_TOKEN -u GITHUB_TOKEN HOME="$home" \
+          env -u GH_TOKEN -u GITHUB_TOKEN HOME="$home" KONTINER_INSTALL_DIR="$home/bin" \
             sh -c "curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/install.sh | sh -s -- --version ${TAG}"
-          test "$("$home/.local/bin/kt" version)" = "${TAG#v}"
-          echo "KONTINER_BIN=$home/.local/bin/kt" >> "$GITHUB_ENV"
+          test "$("$home/bin/kt" version)" = "${TAG#v}"
+          echo "KONTINER_BIN=$home/bin/kt" >> "$GITHUB_ENV"
       - name: Verify provenance of the installed binary
         env:
           GH_TOKEN: ${{ github.token }}
