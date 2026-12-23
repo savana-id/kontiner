@@ -343,6 +343,17 @@ echo "$out" | grep -q 'certificate names: 10.0.0.5,kontiner.lab.example' || fail
 if out=$(setup_host master --advertise 'bad name' 2>&1); then fail 'accepted a bad --advertise'; fi
 pass 'master rerun keeps its address and --advertise adds certificate names'
 
+# As root without a role: refused where a service runs, whose kt it would not
+# touch, and otherwise a system-wide CLI.
+if out=$(setup_host 2>&1); then fail 'root CLI install on a master host'; fi
+echo "$out" | grep -q 'this host runs the Kontiner master.*sh -s -- master --version' || fail "root CLI on a master: $out"
+master_host=$host_dir host_dir=$work/host-cli
+mkdir -p "$host_dir"
+out=$(setup_host 2>&1) || fail "root CLI: $out"
+[ "$("$host_dir/bin/kt" version)" = 0.6.0 ] || fail "root CLI is not in the system directory: $out"
+host_dir=$master_host
+pass 'root without a role is refused on a service host and installs system-wide elsewhere'
+
 # A master whose address left this host (a laptop on another network) moves
 # on rerun: never silently without a terminal, and with --address it rewrites
 # the listener, certificate names, and system worker URL.
