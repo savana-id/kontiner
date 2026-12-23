@@ -4,7 +4,7 @@
 containers on your own servers, from a single host to a small cluster, with one
 static binary (`kt`).
 
-Latest release: [**v0.1.33**](https://github.com/savana-id/kontiner/releases/tag/v0.1.33)
+[**Latest release**](https://github.com/savana-id/kontiner/releases/latest)
 
 - **Isolated tenants.** Each application lives in a *Box*. A Box is a network
   boundary: instances only reach instances of their own Box, and internal DNS
@@ -23,6 +23,11 @@ Latest release: [**v0.1.33**](https://github.com/savana-id/kontiner/releases/tag
   Config or Secret rolls out the workloads that use it.
 - **Stateful workloads.** Named Btrfs volumes with a single writer, fencing, and
   proof of stop before another node takes over.
+- **Backups.** [`kt backup`](docs/backup.md) copies every volume and the master's
+  state to an S3-compatible bucket each day, encrypted, while applications keep
+  running.
+- **One-command upgrades.** [`sudo kt upgrade`](docs/upgrade.md) on each host, the
+  master first.
 - **Batteries included.** Internal DNS, NodePort Services, Traefik Ingress with
   TLS, CronJobs, a private registry, [pulls from private registries](docs/private-registry.md) (ghcr.io, Docker Hub) with `imagePullSecrets`, [`kt logs`/`kt exec -it`/`kt port-forward`](docs/deploy-box.md#5-debug-an-instance), Prometheus/Loki/Grafana
   with `kt setup monitoring` and [dashboards](docs/observability.md) for every Box, workload, and instance, and a GitHub Action for deploys.
@@ -76,8 +81,7 @@ Kontiner against Docker Swarm and k3s. The best value in each row is bold.
 
 Each ran in its own identical VM (4 vCPU, 3 GiB) with the same nginx image; the
 speed tests ran one VM at a time. Values are medians of three runs; crash
-recovery is two runs, memory and CPU are one. Kontiner is built from source with
-changes newer than the latest release. It checks a starting container more often
+recovery is two runs, memory and CPU are one. Kontiner was built from source. It checks a starting container more often
 than the once a second set for the others, which explains much of its lead in
 rollouts.
 
@@ -181,6 +185,10 @@ curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/savana-id/
   `--open-nodeports` to also open NodePorts 30000–32767 in ufw. Rerunning the
   installer reuses the worker identity it already stored. [Worker guide](docs/setup-worker.md#install-a-worker-node)
 
+- Replicas are spread over the regular workers. The master host runs system Boxes
+  only, so with one worker every replica runs there: add a second one to survive
+  the loss of a node.
+
 From the master host, check that the node is `Ready`:
 
 ```sh
@@ -211,6 +219,43 @@ sudo systemctl restart kontiner-control-plane.target  # master and system worker
 sudo systemctl restart kontiner-worker.service        # on a worker node host
 sudo journalctl -u kontiner-master -u kontiner-master-worker -n 50 --no-pager
 ```
+
+### Upgrade
+
+Upgrade the master first, then the workers one at a time:
+
+```sh
+sudo kt upgrade
+```
+
+The master gets the latest release, after a backup of its state. A worker gets
+the master's version. The command asks before it changes anything, and waits until
+the node reports the new version. Every container on the host restarts, so
+[drain a worker](docs/upgrade.md#upgrading-one-worker) first if others can take
+over its instances.
+
+Hosts older than v0.1.38 do not have the command yet. Upgrade them once with the
+installer, using `master` or `worker` and the same version on every host:
+
+```sh
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/savana-id/kontiner/releases/download/vX.Y.Z/install.sh | sudo sh -s -- worker --version vX.Y.Z
+```
+
+### Back up
+
+Volumes live on one node's disk, so keep copies elsewhere. From v0.1.39, each host
+can back itself up to an S3-compatible bucket every day:
+
+```sh
+kt backup keygen --out kontiner-backup.key   # once, on your own computer
+sudo kt backup enable                        # on every host, after writing /etc/kontiner/backup.env
+sudo kt backup run                           # make the first backup now
+sudo kt backup list                          # the newest copy of everything, on all nodes
+```
+
+Keep the private key away from the cluster, in two places: without it no backup
+can be restored. A restore always makes a new volume. Settings, restoring, and
+rebuilding a lost master: [Backups](docs/backup.md).
 
 To remove Kontiner, see [Uninstall](#uninstall). To install step by step from
 a repository checkout (building `kt`, Btrfs, systemd units, joining, and
@@ -293,7 +338,7 @@ See [Choosing or changing the Traefik ports](docs/networking.md#choosing-or-chan
 
 A worker can also run a Box from a local file without a master: copy `hello.yaml` to `/var/lib/kontiner/boxes/` and run `sudo kt worker run` ([standalone mode](docs/setup-worker.md#standalone-mode-without-a-master)).
 
-Next: [master setup](docs/setup-master.md), [worker setup](docs/setup-worker.md), [deploying a Box](docs/deploy-box.md), [backups](docs/backup.md), and the [implementation status](tasks.md). The master uses embedded etcd by default.
+Next: [master setup](docs/setup-master.md), [worker setup](docs/setup-worker.md), [deploying a Box](docs/deploy-box.md), [monitoring](docs/observability.md), and the [implementation status](tasks.md). The master uses embedded etcd by default.
 
 Ready-made example manifests are in [`scripts/samples/`](scripts/samples), including `web.yaml` (stateless), `redis.yaml` (stateful), and [PostgreSQL active/passive](scripts/samples/postgres-active-passive.md) with streaming replication and manual failover.
 
@@ -366,7 +411,7 @@ kt version
 A specific version (for scripts and CI), with the installer from the same release:
 
 ```sh
-curl -fsSL https://github.com/savana-id/kontiner/releases/download/v0.1.29/install.sh | sh -s -- --version v0.1.29
+curl -fsSL https://github.com/savana-id/kontiner/releases/download/v0.1.40/install.sh | sh -s -- --version v0.1.40
 ```
 
 - The binary goes into `~/.local/bin` by default. Change it with `--bin-dir DIR`.
@@ -472,9 +517,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - id: deploy
-        uses: savana-id/kontiner@v0.1.29
+        uses: savana-id/kontiner@v0.1.40
         with:
-          kontiner-version: v0.1.29
+          kontiner-version: v0.1.40
           manifest: deploy/box.yaml
           server: ${{ secrets.KONTINER_SERVER }}
           ca-cert: ${{ secrets.KONTINER_CA_CERT }}
@@ -485,18 +530,18 @@ jobs:
         run: echo "Box ${{ steps.deploy.outputs.box }}: ${{ steps.deploy.outputs.status }} (${{ steps.deploy.outputs.operation-id }})"
 ```
 
-`savana-id/kontiner@v0.1.29` is the action at the repo root, the same one as on
+`savana-id/kontiner@v0.1.40` is the action at the repo root, the same one as on
 the Marketplace; releases before `v0.1.2` only have the path
 `savana-id/kontiner/actions/kontiner-deploy@<tag>`. The `@v1` tag works only
 after it has been promoted (`promote-action.yml`). For an action version that
-never changes, pin a commit SHA: `savana-id/kontiner@<sha40> # v0.1.29`.
+never changes, pin a commit SHA: `savana-id/kontiner@<sha40> # v0.1.40`.
 
 ### Inputs
 
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
 | `manifest` | yes | | Path to the Box manifest, relative to the workspace |
-| `kontiner-version` | yes | | The `kt` release to run, for example `v0.1.29`. `latest` is rejected so deploys are reproducible. Must be compatible with the master's version. |
+| `kontiner-version` | yes | | The `kt` release to run, for example `v0.1.40`. `latest` is rejected so deploys are reproducible. Must be compatible with the master's version. |
 | `server` | yes, unless `context` is used | | `https://` URL of the Kontiner API |
 | `ca-cert` | with `server` | | PEM of the cluster CA |
 | `client-cert` | with `server` | | PEM of the deployer certificate |
@@ -535,5 +580,5 @@ Run `make test` for the Go tests, `make test-race` for the race detector, and
 TEST_FLAGS=-v` to test a single package.
 
 `make test-install` and `make test-action` run local integration tests.
-`make dist TAG=v0.1.29` builds Linux amd64/arm64 binaries and `SHA256SUMS` in
-`dist/v0.1.29/`. `make clean` removes local binaries from `bin/`.
+`make dist TAG=v0.1.40` builds Linux amd64/arm64 binaries and `SHA256SUMS` in
+`dist/v0.1.40/`. `make clean` removes local binaries from `bin/`.
