@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/savana-id/kontiner/internal/api"
@@ -48,13 +49,20 @@ func runSetupMonitoring(args []string, stdout, stderr io.Writer) int {
 	fs.Usage = func() {
 		fmt.Fprint(stderr, `Usage: kt setup monitoring [--master-url https://HOST:PORT] [--grafana-port 30300] [--loki-port 30310]
                           [--grafana-host HOST [--grafana-tls-ref SECRET]]
+                          [--scrape NAME=HOST:PORT[/PATH]]...
 
 Installs or upgrades the monitoring Box: Grafana Loki, Prometheus, and
 Grafana with the Kontiner datasources and dashboards. Workers then ship every
 instance's logs to Loki on their own. With --grafana-host, an Ingress also
 serves Grafana at https://HOST/ through Traefik (kt setup traefik). Safe to
-re-run: the Grafana password, Prometheus identity, and Grafana host are kept,
-and an unchanged Box restarts nothing; --grafana-host "" removes the Ingress.
+re-run: the Grafana password, Prometheus identity, Grafana host, and scrape
+jobs are kept, and an unchanged Box restarts nothing; --grafana-host ""
+removes the Ingress.
+
+--scrape makes Prometheus also scrape a metrics endpoint over HTTP, for example
+--scrape otel=metrics.otel:8889 for a Service shared with the monitoring Box
+(shareWith: [monitoring]). Repeat it for more. The --scrape flags of a run
+replace all earlier ones; --scrape "" removes them.
 
 `)
 		fs.PrintDefaults()
@@ -64,6 +72,18 @@ and an unchanged Box restarts nothing; --grafana-host "" removes the Ingress.
 	lokiPort := fs.Int("loki-port", monitoring.DefaultLokiPort, "NodePort for Loki, where the workers ship logs")
 	grafanaHost := fs.String("grafana-host", "", "public host name for an Ingress serving Grafana over HTTPS through Traefik (default: keep the current one; \"\" removes it)")
 	grafanaTLSRef := fs.String("grafana-tls-ref", monitoring.DefaultGrafanaTLSRef, "Secret in the monitoring Box with tls.crt and tls.key for the Grafana host; a self-signed one is generated while it is missing")
+	var scrapes []monitoring.Scrape
+	fs.Func("scrape", "extra metrics endpoint for Prometheus, `NAME=HOST:PORT[/PATH]`; repeatable (default: keep the current ones; \"\" removes them)", func(v string) error {
+		if v == "" {
+			scrapes = nil
+			return nil
+		}
+		s, err := monitoring.ParseScrape(v)
+		if err == nil {
+			scrapes = append(scrapes, s)
+		}
+		return err
+	})
 	timeout := fs.Duration("timeout", 15*time.Minute, "stop waiting after this long (the rollout keeps going)")
 	printOnly := fs.Bool("print", false, "print the generated manifest instead of applying it")
 	o := connFlags(fs)
@@ -93,7 +113,7 @@ and an unchanged Box restarts nothing; --grafana-host "" removes the Ingress.
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 
 	opts := monitoring.Options{GrafanaPort: *grafanaPort, LokiPort: *lokiPort, MasterURL: *masterURL,
-		GrafanaHost: *grafanaHost, GrafanaTLSRef: *grafanaTLSRef}
+		GrafanaHost: *grafanaHost, GrafanaTLSRef: *grafanaTLSRef, Scrapes: scrapes}
 	if opts.MasterURL == "" {
 		if loopback(r.Server) {
 			fmt.Fprintf(stderr, "note: the API server %s is a loopback address that instances cannot reach; Prometheus will not scrape the master (pass --master-url https://HOST:PORT with an address in the master certificate)\n", r.Server)
@@ -119,6 +139,17 @@ and an unchanged Box restarts nothing; --grafana-host "" removes the Ingress.
 	if existing && current.Bundle != nil {
 		b := *current.Bundle
 		opts.GrafanaPassword = monitoring.GrafanaPassword(monitoring.FileContent(b, "grafana", monitoring.GrafanaINI))
+		kept, other, err := monitoring.Scrapes(monitoring.FileContent(b, "prometheus", monitoring.PrometheusConfig))
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return deploy.ExitInvalid
+		}
+		if !set["scrape"] {
+			opts.Scrapes = kept
+		}
+		if len(other) > 0 {
+			fmt.Fprintf(stderr, "warning: scrape jobs edited into the Prometheus configuration by hand are not kept: %s\n", strings.Join(other, ", "))
+		}
 		for _, in := range b.Ingresses {
 			if in.Name != monitoring.GrafanaIngress {
 				continue

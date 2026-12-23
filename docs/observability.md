@@ -17,6 +17,7 @@ This installs the `monitoring` Box: Grafana Loki, Prometheus, and Grafana from p
 - **Automatic logs.** The `loki` Service is a NodePort (default 30310). As long as the `monitoring` Box has that NodePort, the master tells every worker, and the worker agent ships every instance's logs to Loki through `127.0.0.1:30310` without `kt worker ship-logs`. The shipping position is stored per instance (`loki-checkpoint.json`), so an agent restart or a brief Loki outage only delays shipping.
 - **Master metrics.** With `--master-url` (an API address instances can reach and that is listed in the API certificate), Prometheus scrapes the master's `/metrics` with a `monitoring` identity issued by the master (`POST /api/v1/monitoring/credentials`, operators only). Without `--master-url`, the context's server is used, unless it is a loopback address.
 - **Grafana on a host name.** `--grafana-host grafana.lab.example` adds an Ingress `grafana` to the Box, so Traefik (`kt setup traefik`, see [networking](networking.md)) serves Grafana at `https://grafana.lab.example/`. Point the host's DNS at the Traefik worker. The certificate comes from the Secret `grafana-tls` in the `monitoring` Box (`--grafana-tls-ref` picks another): while it is missing, the master generates a self-signed one, which you replace by writing `tls.crt`/`tls.key` yourself or syncing them from Vault. The NodePort keeps working alongside it. Reruns keep the host and Secret; `--grafana-host ""` removes the Ingress.
+- **Extra metrics endpoints.** `--scrape NAME=HOST:PORT[/PATH]` makes Prometheus scrape your own endpoint too; see [Application metrics](#application-metrics-with-opentelemetry).
 - **Safe to rerun.** The Grafana password and the Prometheus identity are read back from the existing Box, so rerunning it without changes restarts nothing. A Kontiner upgrade that bumps image versions rolls the Box when the command is run again. `--print` shows the manifest without applying it.
 - `monitoring` is a **system Box**: only operators can read, apply, roll back, delete, or read logs of it. Deployer identities, including ones not limited to specific Boxes, don't see it in `kt get` and are rejected on apply; `kt master user create --role deployer --box monitoring` is rejected.
 - The Grafana password and the monitoring identity's key are stored in the Box revision (readable by operators only). Change the password in Grafana if needed; `kt setup monitoring` still prints the initial password.
@@ -134,6 +135,99 @@ cannot be placed), labeled `workload` as `BOX/WORKLOAD`. The worker's
 `/metrics` container series are not connected to the executor yet and stay
 empty; the HPA gets its CPU samples from the worker's instance reports
 instead (see below).
+
+### Application metrics with OpenTelemetry
+
+Kontiner has no sidecars and injects nothing into containers. Run one shared
+OpenTelemetry Collector Box instead: applications send metrics to it over OTLP
+and Prometheus scrapes it. Save this as `otel.yaml`, with your application Boxes
+in the `shareWith` of `collector`:
+
+```yaml
+apiVersion: kontiner.io/v1alpha1
+kind: Box
+metadata: { name: otel }
+spec:
+  members:
+    - { kind: Workload, name: collector }
+    - { kind: Service, name: collector }
+    - { kind: Service, name: metrics }
+---
+apiVersion: kontiner.io/v1alpha1
+kind: Workload
+metadata: { name: collector }
+spec:
+  image: docker.io/otel/opentelemetry-collector-contrib:0.167.0
+  args: ["--config=/etc/otel/config.yaml"]
+  replicas: 1
+  scaling: { mode: manual }
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi, pids: 64 }
+  readiness: { path: /, port: 13133 }
+  files:
+    - path: /etc/otel/config.yaml
+      content: |
+        extensions:
+          health_check: { endpoint: 0.0.0.0:13133 }
+        receivers:
+          otlp:
+            protocols:
+              http: { endpoint: 0.0.0.0:4318 }
+        exporters:
+          prometheus:
+            endpoint: 0.0.0.0:8889
+        service:
+          extensions: [health_check]
+          pipelines:
+            metrics:
+              receivers: [otlp]
+              exporters: [prometheus]
+---
+apiVersion: kontiner.io/v1alpha1
+kind: Service
+metadata: { name: collector }
+spec:
+  workload: collector
+  protocol: http
+  port: 4318
+  targetPort: 4318
+  shareWith: [shop]
+---
+apiVersion: kontiner.io/v1alpha1
+kind: Service
+metadata: { name: metrics }
+spec:
+  workload: collector
+  protocol: http
+  port: 8889
+  targetPort: 8889
+  shareWith: [monitoring]
+```
+
+```sh
+kt apply -f otel.yaml --wait
+kt setup monitoring --scrape otel=metrics.otel:8889
+```
+
+In the application's Workload, set `OTEL_EXPORTER_OTLP_ENDPOINT` to
+`http://collector.otel:4318`, `OTEL_EXPORTER_OTLP_PROTOCOL` to `http/protobuf`,
+`OTEL_SERVICE_NAME`, and `OTEL_TRACES_EXPORTER` and `OTEL_LOGS_EXPORTER` to
+`none` (this collector takes only metrics). The image must already contain the
+OpenTelemetry SDK or agent.
+
+`--scrape` works for any HTTP metrics endpoint Prometheus can reach. An endpoint
+in another Box needs a Service with `shareWith: [monitoring]`, addressed as
+`SERVICE.BOX:targetPort`.
+
+- Repeat the flag for more endpoints. The flags of one run replace all earlier
+  ones; a run without the flag keeps them, and `--scrape ""` removes them.
+- Changing them restarts Prometheus, which leaves a short gap in the metrics.
+- Each job scrapes one address. A name with several ready replicas resolves to
+  any of them, so expose metrics from a single-replica workload such as the
+  collector.
+- Labels in the scraped metrics win over Prometheus's own `job` and `instance`
+  (`honor_labels`), so scrape only endpoints you trust.
 
 ### CPU HPA
 

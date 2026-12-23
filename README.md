@@ -325,6 +325,15 @@ kt secret set gitea credentials \
 kt apply -f box.yaml --wait          # then open http://WORKER_IP:30300/
 ```
 
+To see logs and metrics in Grafana, install the monitoring Box. Prometheus can
+also scrape your own metrics endpoints, such as a shared OpenTelemetry Collector
+([application metrics](docs/observability.md#application-metrics-with-opentelemetry)):
+
+```sh
+kt setup monitoring
+kt setup monitoring --scrape otel=metrics.otel:8889   # NAME=HOST:PORT[/PATH]; repeatable
+```
+
 To serve an application by hostname over HTTPS, install Traefik once, then add
 an Ingress to the Box. A single Traefik on `master-worker-node` serves every
 Ingress on ports 80/443 ([Ingress and TLS](docs/networking.md#ingress-public-and-tls)):
