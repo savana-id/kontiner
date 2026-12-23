@@ -98,13 +98,7 @@ func (c *Client) AbortOperation(ctx context.Context, id, reason string) (*Operat
 // ListInstances returns every instance, CronJob runs included, of the
 // Boxes the identity may use, sorted by Box then ID.
 func (c *Client) ListInstances(ctx context.Context) ([]Instance, error) {
-	var list struct {
-		Items []Instance `json:"items"`
-	}
-	if err := c.do(ctx, http.MethodGet, "/api/"+APIVersion+"/instances", nil, nil, &list); err != nil {
-		return nil, err
-	}
-	return list.Items, nil
+	return listOf[Instance](ctx, c, "instances")
 }
 
 // CronJob is a CronJob of a Box's desired revision, with its schedule state
@@ -147,11 +141,5 @@ type CronRun struct {
 
 // ListCronJobs returns the CronJobs of the Boxes the identity may use.
 func (c *Client) ListCronJobs(ctx context.Context) ([]CronJob, error) {
-	var list struct {
-		Items []CronJob `json:"items"`
-	}
-	if err := c.do(ctx, http.MethodGet, "/api/"+APIVersion+"/cronjobs", nil, nil, &list); err != nil {
-		return nil, err
-	}
-	return list.Items, nil
+	return listOf[CronJob](ctx, c, "cronjobs")
 }

@@ -1,7 +1,7 @@
 // Package sdk is the public Go client for the Kontiner API (version v1).
 //
-// It covers the MVP surface: apply a Box manifest and read Boxes and their
-// workloads back, list nodes, and get or wait for operations. All calls take
+// It applies Box manifests and waits for operations, changes and lists what
+// runs, and reads recent logs. All calls take
 // a context.Context; API failures are *APIError values that match the
 // sentinel errors below with errors.Is.
 //

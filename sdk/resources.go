@@ -328,11 +328,5 @@ func (n Node) Ready(now time.Time) bool {
 
 // ListNodes returns the workers (operator identity only).
 func (c *Client) ListNodes(ctx context.Context) ([]Node, error) {
-	var list struct {
-		Items []Node `json:"items"`
-	}
-	if err := c.do(ctx, http.MethodGet, "/api/"+APIVersion+"/nodes", nil, nil, &list); err != nil {
-		return nil, err
-	}
-	return list.Items, nil
+	return listOf[Node](ctx, c, "nodes")
 }

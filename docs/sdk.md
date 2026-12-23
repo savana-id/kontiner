@@ -25,6 +25,12 @@ The `github.com/savana-id/kontiner/sdk` package is the public Go client for the 
 | `AbortOperation(ctx, id, reason)` | `POST /api/v1/operations/{id}/abort` | operator, deployer (its own applies) |
 | `ListInstances(ctx)` | `GET /api/v1/instances` | operator, deployer (its Boxes) |
 | `ListCronJobs(ctx)` | `GET /api/v1/cronjobs` | operator, deployer (its Boxes) |
+| `ListBoxes(ctx)` | `GET /api/v1/boxes` | operator, deployer (its Boxes) |
+| `ListWorkloads(ctx)` | `GET /api/v1/workloads` | operator, deployer (its Boxes) |
+| `ListServices(ctx)` | `GET /api/v1/services` | operator, deployer (its Boxes) |
+| `ListIngresses(ctx)` | `GET /api/v1/ingresses` | operator, deployer (its Boxes) |
+| `ListVolumes(ctx)` | `GET /api/v1/volumes` | operator, deployer (declared by its Boxes) |
+| `Logs(ctx, LogOptions)` | `GET /api/v1/logs` | operator, deployer (its Boxes) |
 | `ListNodes(ctx)` | `GET /api/v1/nodes` | operator |
 
 ## Connecting
@@ -107,6 +113,34 @@ for _, r := range cjs[0].Runs {
 - An `Instance` of a finished CronJob run shows the run's outcome as its `Phase`: `Succeeded` or `Failed`.
 - `Instance.Reason` (why an instance failed, from `GetBox` and `GetWorkload`), `Instance.IP`, `Instance.Box`, and `Instance.CreatedAt` (from `ListInstances`) are filled when the API reports them.
 - A deployer only sees the Boxes it may use.
+
+## Lists
+
+`ListBoxes`, `ListWorkloads`, `ListServices`, `ListIngresses`, and `ListVolumes` return what the matching `kt get` shows, for all Boxes at once:
+
+```go
+boxes, err := c.ListBoxes(ctx)
+for _, b := range boxes {
+	if b.Ready < b.Instances { log.Printf("%s: %d of %d ready", b.Name, b.Ready, b.Instances) }
+}
+```
+
+`GetBox` and `GetWorkload` have the details of one.
+
+## Logs
+
+```go
+l, err := c.Logs(ctx, sdk.LogOptions{Box: "shop", Workload: "web", Since: 10 * time.Minute})
+for _, x := range l.Lines { fmt.Println(x.Time, x.Instance, x.Stream, x.Text) }
+for _, e := range l.Errors { log.Printf("%s on %s: %s", e.Instance, e.Node, e.Message) }
+```
+
+- **What to read:** a `Box`, a `Workload` of a `Box`, or one `Instance`. Lines of all its instances come merged, oldest first.
+- **Which lines:** the newest `Limit` lines of each instance (default 100, at most 1000), and with `Since` only those newer than that.
+- **Check `Errors`.** An instance whose node is down is listed there, and the call still succeeds with the other instances' lines.
+- **Recent logs only.** They come from the workers, for instances the cluster still lists. Older history is in Loki ([Observability](observability.md)). There is no streaming call: to follow a log, call `Logs` again with a short `Since`, and skip the lines you have.
+
+The master's optional public listener serves only `ListBoxes` and `ListNodes` of these.
 
 ## Plugin kinds
 
