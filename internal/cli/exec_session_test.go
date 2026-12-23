@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -46,7 +48,30 @@ func withStdin(t *testing.T, r io.Reader) {
 	t.Cleanup(func() { execStdin = old })
 }
 
+// logBuffer collects the standard logger's output.
+type logBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
 func TestExecSession(t *testing.T) {
+	// A session's connection must not be used again: the server would take
+	// the rest of its body for a request and answer 400, which net/http logs.
+	logs := &logBuffer{}
+	log.SetOutput(logs)
+	defer log.SetOutput(os.Stderr)
 	_, w, data, id := sessionEnv(t)
 	got := make(chan execstream.Session, 4)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -72,7 +97,17 @@ func TestExecSession(t *testing.T) {
 	if code != 7 || out != "HELLO\nWORLD\n" || stderr != "warn\n" {
 		t.Errorf("exec -i = %d %q %q", code, out, stderr)
 	}
-	s := <-got
+	next := func() execstream.Session {
+		t.Helper()
+		select {
+		case s := <-got:
+			return s
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no session started: kt exec = %d %q", code, stderr)
+			return execstream.Session{}
+		}
+	}
+	s := next()
 	if s.Instance != id || !s.Stdin || s.TTY || strings.Join(s.Command, " ") != "cat" {
 		t.Errorf("start %+v", s)
 	}
@@ -83,19 +118,23 @@ func TestExecSession(t *testing.T) {
 	if code != 7 || !strings.Contains(stderr, "not a terminal") {
 		t.Errorf("exec -it = %d %q", code, stderr)
 	}
-	if s := <-got; s.TTY || !s.Stdin {
+	if s := next(); s.TTY || !s.Stdin {
 		t.Errorf("start without a terminal: %+v", s)
 	}
 
 	// -t alone also streams; stdin is not sent.
-	code, _, _ = run("exec", "--tty", id, "--", "true")
-	if s := <-got; code != 7 || s.Stdin {
+	code, _, stderr = run("exec", "--tty", id, "--", "true")
+	if s := next(); code != 7 || s.Stdin {
 		t.Errorf("exec -t = %d, start %+v", code, s)
 	}
 
 	// Errors before the session starts.
 	if code, _, stderr := run("exec", "-i", "nope-1", "--", "sh"); code == 0 || !strings.Contains(stderr, "instance nope-1 not found") {
 		t.Errorf("unknown instance: %d %q", code, stderr)
+	}
+	time.Sleep(100 * time.Millisecond) // a wrong 400 comes just after a session
+	if strings.Contains(logs.String(), "Unsolicited response") {
+		t.Errorf("a session's connection was used again:\n%s", logs)
 	}
 }
 

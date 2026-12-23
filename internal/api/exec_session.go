@@ -136,6 +136,9 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 func streaming(w http.ResponseWriter) *http.ResponseController {
 	rc := http.NewResponseController(w)
 	_ = rc.EnableFullDuplex()
+	// The handler can return before the request body has ended. On a reused
+	// connection the server would read the rest as the next request.
+	w.Header().Set("Connection", "close")
 	_ = rc.SetReadDeadline(time.Time{})
 	_ = rc.SetWriteDeadline(time.Time{})
 	return rc
