@@ -55,7 +55,7 @@ mkbin() { # dir tool...
 	d=$1
 	shift
 	mkdir -p "$d"
-	for t in sh dash bash uname mktemp mkdir rm grep awk cut tr cat chmod mv sha256sum "$@"; do
+	for t in sh dash bash uname mktemp mkdir rm grep awk cut tr cat chmod mv cp id sha256sum "$@"; do
 		p=$(command -v "$t") && ln -sf "$p" "$d/$t"
 	done
 }
@@ -70,14 +70,18 @@ releases=https://127.0.0.1:$port/r/releases
 for tool in curl wget; do
 	export HOME="$work/home-$tool"
 	mkdir -p "$HOME"
-	bin=$HOME/.local/bin/kt
+	bin_dir=$HOME/system/bin
+	bin=$bin_dir/kt
 	path=$work/bin-$tool
+	mkdir -p "$bin_dir"
 	install() { # [env assignments] -- args
+		# The system paths are relocated in the test copy only.
+		sed "s|/usr/local/bin|$bin_dir|g; s|^unit_dir=/etc/systemd/system$|unit_dir=$HOME/units|" "$root/install.sh" > "$HOME/install.sh"
 		env PATH="$path" HOME="$HOME" CURL_CA_BUNDLE="$work/ca.pem" WGETRC="$work/wgetrc" \
-			KONTINER_RELEASES_URL="${RELEASES:-$releases}" "$sh_bin" "$root/install.sh" "$@"
+			KONTINER_RELEASES_URL="${RELEASES:-$releases}" "$sh_bin" "$HOME/install.sh" "$@"
 	}
 
-	# 1. Clean install of "latest" into the default ~/.local/bin. The server
+	# 1. Clean install of "latest" into the default directory. The server
 	#    moves "latest" after the first request: one resolution must serve
 	#    both the binary and SHA256SUMS.
 	printf 'v0.5.0\nv0.4.0\n' > "$rel/latest"
@@ -87,10 +91,10 @@ for tool in curl wget; do
 	[ "$("$bin" version)" = 0.5.0 ] || fail "$tool kt version = $("$bin" version)"
 	echo "$out" | grep -q "latest release is v0.5.0" || fail "$tool latest message: $out"
 	echo "$out" | grep -q "installed kt 0.5.0" || fail "$tool clean install message: $out"
-	echo "$out" | grep -q "add $HOME/.local/bin to PATH" || fail "$tool PATH hint missing: $out"
+	echo "$out" | grep -q "add $bin_dir to PATH" || fail "$tool PATH hint missing: $out"
 	[ "$(grep -c '/latest$' "$rel/requests.log")" = 1 ] || fail "$tool resolved latest more than once: $(cat "$rel/requests.log")"
 	! grep -q '/download/v0.4.0/' "$rel/requests.log" || fail "$tool mixed tags: $(cat "$rel/requests.log")"
-	[ -z "$(find "$HOME/.local/bin" -name '.kt.*')" ] || fail "$tool temp file left behind"
+	[ -z "$(find "$bin_dir" -name '.kt.*')" ] || fail "$tool temp file left behind"
 	pass "$tool: clean install of latest (resolved once to v0.5.0), kt version = 0.5.0"
 
 	# 2. Downgrade/upgrade between pinned versions.
@@ -107,7 +111,7 @@ for tool in curl wget; do
 		if out=$(install "$@" 2>&1); then fail "$tool $name: installed: $out"; fi
 		echo "$out" | grep -q "$msg" || fail "$tool $name: message: $out"
 		[ "$(sha256sum "$bin")" = "$before" ] || fail "$tool $name: installed binary changed"
-		[ -z "$(find "$HOME/.local/bin" -name '.kt.*')" ] || fail "$tool $name: temp file left"
+		[ -z "$(find "$bin_dir" -name '.kt.*')" ] || fail "$tool $name: temp file left"
 	}
 	# 3-5. Wrong checksum, missing entry, mislabeled release.
 	refused "wrong checksum" "checksum mismatch" --version v0.5.1-tampered
@@ -136,7 +140,8 @@ done
 # 8. Architecture selection (curl): a fake uname for the other architecture
 #    picks the other asset, which cannot run here, so nothing is installed.
 export HOME="$work/home-curl"
-bin=$HOME/.local/bin/kt
+bin_dir=$HOME/system/bin
+bin=$bin_dir/kt
 path=$work/bin-curl
 cat > "$work/fakeuname" <<FAKE
 #!/bin/sh
@@ -177,6 +182,26 @@ out=$(install --version v0.5.0 --bin-dir "$work/opt/bin" 2>&1) || fail "--bin-di
 [ "$("$work/opt/bin/kt" version)" = 0.5.0 ] || fail "--bin-dir version"
 "$sh_bin" "$root/install.sh" --help | grep -q "Usage: install.sh" || fail "--help"
 pass "--bin-dir and --help"
+
+# 11. Without write access to the default directory, sudo does the last step
+#     only: nothing is asked for or changed when the download is bad.
+if [ "$(id -u)" != 0 ]; then
+	chmod 0555 "$bin_dir"
+	if out=$(install --version v0.4.0 2>&1); then fail "installed without sudo: $out"; fi
+	echo "$out" | grep -q 'there is no sudo.*--bin-dir' || fail "no sudo: $out"
+	printf '#!/bin/sh\necho called >> "%s"\n[ -z "${SUDO_FAILS:-}" ] || exit 1\nchmod 0755 "%s"\n"$@"\nr=$?\nchmod 0555 "%s"\nexit $r\n' \
+		"$work/sudo.log" "$bin_dir" "$bin_dir" > "$path/sudo"
+	chmod 0755 "$path/sudo"
+	if out=$(install --version v0.5.1-tampered 2>&1); then fail "sudo: installed a tampered release"; fi
+	[ ! -e "$work/sudo.log" ] || fail "sudo used before the download was verified"
+	if out=$(SUDO_FAILS=1 install --version v0.4.0 2>&1); then fail "sudo refused, yet installed"; fi
+	echo "$out" | grep -q 'could not install' && [ "$("$bin" version)" = 0.5.0 ] || fail "sudo refused: $out"
+	out=$(install --version v0.4.0 2>&1) || fail "sudo install: $out"
+	[ "$("$bin" version)" = 0.4.0 ] && [ "$(ls -A "$bin_dir")" = kt ] || fail "sudo install: $out"
+	rm -f "$path/sudo"
+	chmod 0755 "$bin_dir"
+	pass "without write access only the last step uses sudo"
+fi
 
 # Exercise host setup without installing services or requiring root or Btrfs.
 # The download, version check, checksums and file writes still run normally.

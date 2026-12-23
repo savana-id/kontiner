@@ -210,7 +210,7 @@ kt get nodes
 ```
 
 Without `--server`/`--credentials`, the installer only installs the `kt` binary
-into `~/.local/bin`. More details: [Install only the CLI binary](#install-only-the-cli-binary).
+into `/usr/local/bin`, with `sudo` if needed. More details: [Install only the CLI binary](#install-only-the-cli-binary).
 
 ### Manage the services
 
@@ -414,7 +414,7 @@ A specific version (for scripts and CI), with the installer from the same releas
 curl -fsSL https://github.com/savana-id/kontiner/releases/download/v0.1.40/install.sh | sh -s -- --version v0.1.40
 ```
 
-- The binary goes into `~/.local/bin` by default, or `/usr/local/bin` as root. Change it with `--bin-dir DIR`.
+- The binary goes into `/usr/local/bin`. Without root, only that last step uses `sudo`, which may ask for your password. To install without root, choose a directory: `--bin-dir ~/.local/bin`.
 - Without `--version`, the latest release is installed.
 - Run the same command with a newer version to upgrade. A master or worker host
   is upgraded with `sudo kt upgrade`, the master first ([rolling upgrades](docs/upgrade.md)).
