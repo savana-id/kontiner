@@ -4,6 +4,7 @@ mod client;
 mod config;
 mod context;
 mod flags;
+mod get;
 mod output;
 
 /// Exit codes shared with the Go CLI (internal/deploy/result.go).
@@ -19,6 +20,7 @@ const USAGE: &str = "kt (Rust port, in progress)
 
 Usage: kt <command> [options]
 
+  kt get KIND [NAME]    List resources (-o text|json)
   kt context            Manage saved API endpoints: add, use, remove, list
   kt version            Print the version
 
@@ -44,6 +46,7 @@ fn run(args: &[String]) -> i32 {
             println!("{}-rust", env!("CARGO_PKG_VERSION"));
             exit::OK
         }
+        "get" => get::run(&args[1..]),
         "context" => context::run(&args[1..]),
         other => {
             eprintln!("{other:?} is not in the Rust CLI yet; use the Go kt for it.");
