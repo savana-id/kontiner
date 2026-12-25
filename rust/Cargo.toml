@@ -1,0 +1,17 @@
+[package]
+name = "kt"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Rust port of the Kontiner CLI (in progress)"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+# 2.x takes a complete rustls configuration, so the trust rules stay ours.
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+
+[profile.release]
+strip = true
+lto = "thin"
